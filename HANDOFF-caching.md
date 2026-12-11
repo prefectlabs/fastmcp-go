@@ -24,10 +24,27 @@ Remove this file when the work lands.
 
 ## Left
 
-1. Finish the security review: cross-caller leaks, stale results across
-   processes, header checks on a hit, and a change racing a store under
-   the old generation.  Partial findings, if any, are in the review
-   notes the coordinator kept; re-run the review if they are missing.
+1. Fix the security review's findings (review stopped early; probes
+   verified the first two):
+   - `AddMiddleware` (middleware.go) does not move `ChangeGeneration`,
+     so a call cached before a deny or auth middleware was added is
+     still served from cache.  Probe confirmed.
+   - `NotifyResourceUpdated` (notify.go) does not move it either,
+     though the docs say the Notify methods do: a re-read after the
+     notification returns the stale copy for up to an hour.  Probe
+     confirmed.
+   - Every token-less request shares one "anonymous" partition, so a
+     stdio caller's `EnableComponents` result can reach a token-less
+     HTTP caller on a server that serves both.
+   - A rule written by another replica, or a rule expiring at its 24h
+     TTL, does not move the generation; docs/middleware.md overstates
+     this.
+   - With `MaxEntries < 0` the index in caching_index.go never evicts.
+   Not yet examined: argument key collisions through case-insensitive
+   field matching, a stored null served as an empty result, the task
+   parameter missing from the key, whether `s.MCP().RemoveTools` moves
+   the generation, lists cached while a provider was failing, and
+   `skill://` URIs under mounted namespaces.
 2. Squash, probe macOS and Windows with a draft PR, land on main.
 
 ## Departures from Python
