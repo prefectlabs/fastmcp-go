@@ -128,11 +128,6 @@ var contentType = reflect.TypeFor[mcp.Content]()
 func resultConverter[Out any]() (func(Out) (*ToolResult, error), func() (*schema.Schema, error)) {
 	out := reflect.TypeFor[Out]()
 	switch {
-	case out == reflect.TypeFor[string]():
-		return func(v Out) (*ToolResult, error) {
-			text, _ := any(v).(string)
-			return contentResult(Text(text)), nil
-		}, schema.For[Out]
 	case out == reflect.TypeFor[*ToolResult]():
 		return func(v Out) (*ToolResult, error) {
 			if res, _ := any(v).(*ToolResult); res != nil {
