@@ -22,7 +22,7 @@ func TestFeedbackToolDeliversTheReport(t *testing.T) {
 	})
 
 	want := fastmcp.FeedbackReport{Task: "Find my order", Description: "Scanned every order", Suggestion: "Add search"}
-	if got != want || resultJSON(t, res) != `{"content":[{"type":"text","text":"Feedback received."}]}` {
+	if got != want || resultJSON(t, res) != `{"content":[{"type":"text","text":"Feedback received."}],"structuredContent":{"result":"Feedback received."}}` {
 		t.Fatalf("report %+v, result %s", got, resultJSON(t, res))
 	}
 }
