@@ -477,7 +477,7 @@ access token with its client ID, issuer, and subject, the component's
 version from `_meta.fastmcp.version`, the arguments with their keys
 sorted, and `fastmcp.ChangeGeneration`, so the next request misses after
 anything that changes what callers see: `Server.Disable` and `Enable`, a
-component or provider added or removed, a version filter, a Notify method,
+component or provider added or removed, a transform, a version filter, a Notify method,
 a rule a caller set with `EnableComponents`, and any of these on a mounted
 server. Requests without a token share one entry, so cache only what does
 not depend on a header or other state the key lacks, or add that state

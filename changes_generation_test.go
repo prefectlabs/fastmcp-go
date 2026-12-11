@@ -9,6 +9,7 @@ import (
 
 	fastmcp "github.com/prefectlabs/fastmcp-go"
 	"github.com/prefectlabs/fastmcp-go/client"
+	"github.com/prefectlabs/fastmcp-go/transform"
 )
 
 // generationProbe records the ChangeGeneration each tools/list sees.
@@ -62,6 +63,11 @@ func TestChangeGenerationMovesOnEveryChangeThatCanAlterWhatACallerSees(t *testin
 		},
 		"version filter": func(s, _ *fastmcp.Server) func(context.Context, *client.Client) {
 			return func(context.Context, *client.Client) { s.AddVersionFilter(fastmcp.VersionFilter{GTE: "1"}) }
+		},
+		"transform": func(s, _ *fastmcp.Server) func(context.Context, *client.Client) {
+			return func(context.Context, *client.Client) {
+				s.AddTransform(transform.Tools(map[string]transform.ToolConfig{"hello": {Name: "hi"}}))
+			}
 		},
 		"notify": func(s, _ *fastmcp.Server) func(context.Context, *client.Client) {
 			return func(context.Context, *client.Client) { s.NotifyToolsChanged() }

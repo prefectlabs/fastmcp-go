@@ -466,7 +466,7 @@ subscribed.
 `fastmcp.ChangeGeneration(ctx)` returns a number that grows each time the
 lists of the server running the request change: `Server.Disable`, `Enable`,
 and `EnableOnly`, a component or provider added or removed,
-`AddVersionFilter`, the Notify methods, a caller's `EnableComponents`,
+`AddTransform`, `AddVersionFilter`, the Notify methods, a caller's `EnableComponents`,
 `DisableComponents`, or `ResetVisibility`, and any of these on a mounted
 server. Middleware that keeps something it computed for a request, as
 [`ResponseCachingMiddleware`](middleware.md#response-caching) does,

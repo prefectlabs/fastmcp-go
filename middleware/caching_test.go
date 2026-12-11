@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -22,6 +23,7 @@ import (
 	"github.com/prefectlabs/fastmcp-go/fastmcptest"
 	"github.com/prefectlabs/fastmcp-go/middleware"
 	"github.com/prefectlabs/fastmcp-go/store"
+	"github.com/prefectlabs/fastmcp-go/transform"
 )
 
 // cachedFixture is a server behind a response cache whose handlers count
@@ -568,5 +570,36 @@ func TestEachRequestedVersionHasItsOwnEntry(t *testing.T) {
 	}
 	if runs != 2 {
 		t.Fatalf("the tool ran %d times, want 2", runs)
+	}
+}
+
+func TestAListServedThroughARenameMissesAfterAVisibilityChangeByTheNewName(t *testing.T) {
+	t.Parallel()
+	f := newCachedFixture(t, middleware.ResponseCachingOptions{})
+	f.server.AddTransform(transform.Tools(map[string]transform.ToolConfig{"count": {Name: "total"}}))
+	before, err := f.client.ListTools(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.client.ListTools(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.server.Disable(fastmcp.Match{Names: []string{"total"}})
+	after, err := f.client.ListTools(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(toolNames(before), "total") || slices.Contains(toolNames(after), "total") || f.cache.Statistics().ListTools.Hits != 1 {
+		t.Fatalf("before %v, after %v, statistics %+v", toolNames(before), toolNames(after), f.cache.Statistics().ListTools)
+	}
+}
+
+func TestAddingATransformMakesTheNextRequestAMiss(t *testing.T) {
+	t.Parallel()
+	f := newCachedFixture(t, middleware.ResponseCachingOptions{})
+	f.callCount(t, 1)
+	f.server.AddTransform(transform.Tools(map[string]transform.ToolConfig{"count": {Name: "total"}}))
+	if _, err := f.client.CallTool(t.Context(), "count", map[string]any{"n": 1}); err == nil {
+		t.Fatal("a tool renamed away answered from the cache")
 	}
 }

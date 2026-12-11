@@ -12,7 +12,7 @@ func (s *Server) countGeneration(changeSet) { s.generation.Add(1) }
 // runs the request in ctx have changed, or 0 when ctx is not in a
 // request. It moves on every change that can alter what a caller sees:
 // [Server.Enable], [Server.Disable], and [Server.EnableOnly], adding or
-// removing a component or provider, [Server.AddVersionFilter], the Notify
+// removing a component or provider, [Server.AddTransform], [Server.AddVersionFilter], the Notify
 // methods, [EnableComponents], [DisableComponents], and [ResetVisibility],
 // and any of these on a server mounted on it. The value means nothing
 // except by comparison: middleware that keeps something it computed for a
