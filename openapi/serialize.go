@@ -1,6 +1,7 @@
 package openapi
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -230,7 +231,7 @@ func serializeQuery(r *route, query *object) []queryPair {
 			add(key, value)
 			continue
 		}
-		style := firstNonEmpty(p.style, "form")
+		style := cmp.Or(p.style, "form")
 		explode := true
 		if p.explode != nil {
 			explode = *p.explode

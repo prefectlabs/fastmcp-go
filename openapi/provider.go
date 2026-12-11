@@ -1,6 +1,7 @@
 package openapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -159,7 +160,7 @@ func (p *provider) addTool(cfg config, r *route, name string, tags []string) {
 	if cfg.permissive && output != nil {
 		output = permissiveOutputSchema(output)
 	}
-	description := firstNonEmpty(r.Description, r.Summary, "Executes "+r.Method+" "+r.Path)
+	description := cmp.Or(r.Description, r.Summary, "Executes "+r.Method+" "+r.Path)
 	c := Component{Type: Tool, Name: name, Description: description, Tags: tags}
 	customize(cfg, r, &c)
 	wire := &mcp.Tool{
@@ -178,7 +179,7 @@ func (p *provider) addTool(cfg config, r *route, name string, tags []string) {
 
 func (p *provider) addResource(cfg config, r *route, name string, tags []string) {
 	c := Component{Type: Resource, Name: name, Tags: tags, MIMEType: mimeTypeOf(r),
-		Description: firstNonEmpty(r.Description, r.Summary, "Represents "+r.Path)}
+		Description: cmp.Or(r.Description, r.Summary, "Represents "+r.Path)}
 	customize(cfg, r, &c)
 	p.resources = append(p.resources, &resource{route: r, wire: &mcp.Resource{
 		URI:         "resource://" + name,
@@ -203,7 +204,7 @@ func (p *provider) addTemplate(cfg config, r *route, name string, tags []string)
 		uri += "/{" + param + "}"
 	}
 	c := Component{Type: ResourceTemplate, Name: name, Tags: tags, MIMEType: mimeTypeOf(r),
-		Description: firstNonEmpty(r.Description, r.Summary, "Template for "+r.Path)}
+		Description: cmp.Or(r.Description, r.Summary, "Template for "+r.Path)}
 	customize(cfg, r, &c)
 	p.templates = append(p.templates, &template{route: r, prefix: "resource://" + name, params: params, wire: &mcp.ResourceTemplate{
 		URITemplate: uri,
@@ -213,15 +214,6 @@ func (p *provider) addTemplate(cfg config, r *route, name string, tags []string)
 		MIMEType:    c.MIMEType,
 		Meta:        wireMeta(c.Meta, c.Tags),
 	}})
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // mimeTypeOf returns the media type of a route's success response, as a
@@ -365,9 +357,9 @@ func (p *provider) ReadResource(ctx context.Context, req *mcp.ReadResourceReques
 		for _, t := range p.templates {
 			if values, ok := t.match(uri); ok {
 				r, mimeType = t.route, t.wire.MIMEType
-				for _, param := range t.route.params {
-					if v, ok := values[param.name]; ok && param.in == "path" {
-						args.set(pathArgumentName(t.route, param.name), v)
+				for _, a := range t.route.arguments {
+					if v, ok := values[a.openAPIName]; ok && a.location == "path" {
+						args.set(a.name, v)
 					}
 				}
 				break
@@ -386,16 +378,6 @@ func (p *provider) ReadResource(ctx context.Context, req *mcp.ReadResourceReques
 		return nil, true, p.readError(ctx, uri, err)
 	}
 	return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{contents}}, true, nil
-}
-
-// pathArgumentName returns the argument a path parameter is read from.
-func pathArgumentName(r *route, name string) string {
-	for _, a := range r.arguments {
-		if a.location == "path" && a.openAPIName == name {
-			return a.name
-		}
-	}
-	return name
 }
 
 // match returns the values of the template's variables in uri. A value

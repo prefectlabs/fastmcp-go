@@ -20,10 +20,10 @@ import (
 // A callCase is one entry of testdata/calls/cases.json: a tool call or a
 // resource read, and the response the API gives it.
 type callCase struct {
-	Name      string         `json:"name"`
-	Config    string         `json:"config"`
-	Tool      string         `json:"tool"`
-	URI       string         `json:"uri"`
+	Name      string          `json:"name"`
+	Config    string          `json:"config"`
+	Tool      string          `json:"tool"`
+	URI       string          `json:"uri"`
 	Arguments json.RawMessage `json:"arguments"`
 	Response  struct {
 		Status   int    `json:"status"`
@@ -212,6 +212,39 @@ var callDepartures = map[string]goldenCall{
 	// the request without them.
 	"null optional is dropped": refused(`invalid arguments: "q" must be a string, not null`),
 	"null whole body":          refused(`invalid arguments: "v" must be an integer, not null`),
+	// httpx's mock transport takes a header with a line break, which a
+	// real transport refuses; fastmcp-go refuses it before sending.
+	"header line break": refused("Error building request for GET /flags/{flag}/{when}: Header parameter 'X-Line' contains a line break"),
+	// Python names its codec in the message.
+	"latin-1 body outside latin-1": refused(`Error building request for PUT /latin: the body has '☃', which iso-8859-1 cannot encode`),
+	// Python writes a list in a multipart field as its repr; fastmcp-go
+	// writes it as JSON.
+	"multipart non-default encoding": {
+		Requests: []recordedRequest{{Method: "POST", URL: "http://api.test/v1/parts",
+			Headers: map[string]string{"content-type": "multipart/form-data; boundary=BOUNDARY"},
+			Body: "--BOUNDARY\r\nContent-Disposition: form-data; name=\"ids\"\r\n\r\n[\"a\",\"b\"]\r\n" +
+				"--BOUNDARY\r\nContent-Disposition: form-data; name=\"same\"\r\n\r\nc\r\n" +
+				"--BOUNDARY\r\nContent-Disposition: form-data; name=\"same\"\r\n\r\nd\r\n" +
+				"--BOUNDARY\r\nContent-Disposition: form-data; name=\"flag\"\r\n\r\ntrue\r\n--BOUNDARY--\r\n"}},
+		Result: map[string]any{"content": []any{map[string]any{"type": "text", "text": "{}"}}, "structuredContent": map[string]any{}},
+	},
+	// Python rewrites the API's numbers in a tool's text as pydantic writes
+	// them; fastmcp-go repeats them as the API wrote them.
+	"json strings": {
+		Requests: []recordedRequest{{Method: "GET", URL: "http://api.test/v1/loose", Headers: map[string]string{}}},
+		Result: map[string]any{
+			"content":           []any{map[string]any{"type": "text", "text": `{"q":"\"\\\n\r\t\b\f\u0001 é 😀","t":true,"f":false,"z":null,"n":-1.0e-7}`}},
+			"structuredContent": map[string]any{"q": "\"\\\n\r\t\b\f\u0001 é 😀", "t": true, "f": false, "z": nil, "n": -1e-7},
+		},
+	},
+	// The messages of a read that fails differ: the root package's for a
+	// URI no resource matches, and Go's JSON decoder's for a body that is
+	// not JSON.
+	"read unknown template": {Requests: []recordedRequest{}, Result: map[string]any{"error": "Resource not found"}},
+	"read invalid json resource": {
+		Requests: []recordedRequest{{Method: "GET", URL: "http://api.test/v1/loose", Headers: map[string]string{}}},
+		Result:   map[string]any{"error": "the API's response is not valid JSON: invalid character 'o' looking for beginning of value"},
+	},
 }
 
 // TestCallsMatchPython makes each call of testdata/calls/cases.json and
@@ -271,4 +304,3 @@ func indent(v any) string {
 	_ = enc.Encode(v)
 	return buf.String()
 }
-

@@ -2,6 +2,7 @@ package openapi
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"mime"
@@ -255,7 +256,7 @@ func (req *builtRequest) setBody(r *route, body any) error {
 	switch {
 	case body == jsonNull{}:
 		req.body = []byte("null")
-		req.contentType = firstNonEmpty(raw, "application/json")
+		req.contentType = cmp.Or(raw, "application/json")
 	case declared == "multipart/form-data" && isObject:
 		return req.setMultipart(fields, r.body.encoding[raw])
 	case declared == "application/x-www-form-urlencoded" && isObject:
@@ -284,30 +285,34 @@ func (req *builtRequest) setBody(r *route, body any) error {
 	default:
 		req.body = []byte(scalarString(body))
 		req.contentType = raw
-		if _, isString := body.(string); isString {
-			req.body = encodeText(scalarString(body), raw)
+		if text, isString := body.(string); isString {
+			encoded, err := encodeText(text, raw)
+			if err != nil {
+				return err
+			}
+			req.body = encoded
 		}
 	}
 	return nil
 }
 
-// encodeText encodes text in the charset a Content-Type names. Only
-// UTF-8 and the charsets that are a subset of it for ASCII text are
-// supported; text in another charset is sent as UTF-8.
-func encodeText(text, contentType string) []byte {
+// encodeText encodes text in the charset a Content-Type names. Text in
+// ISO-8859-1 is encoded in it, and refused when it has a character outside
+// it, as Python refuses it; text in any other charset is sent as UTF-8.
+func encodeText(text, contentType string) ([]byte, error) {
 	_, params, _ := mime.ParseMediaType(contentType)
 	charset := strings.ToLower(params["charset"])
-	if charset == "iso-8859-1" || charset == "latin-1" || charset == "latin1" {
-		out := make([]byte, 0, len(text))
-		for _, r := range text {
-			if r > 0xff {
-				return []byte(text)
-			}
-			out = append(out, byte(r))
-		}
-		return out
+	if charset != "iso-8859-1" && charset != "latin-1" && charset != "latin1" {
+		return []byte(text), nil
 	}
-	return []byte(text)
+	out := make([]byte, 0, len(text))
+	for _, r := range text {
+		if r > 0xff {
+			return nil, fmt.Errorf("the body has %q, which %s cannot encode", r, charset)
+		}
+		out = append(out, byte(r))
+	}
+	return out, nil
 }
 
 // setMultipart writes fields as multipart/form-data: a list of strings

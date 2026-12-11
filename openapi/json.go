@@ -136,10 +136,9 @@ func truthy(v any) bool {
 		return f != 0
 	case []any:
 		return len(v) > 0
-	case *object:
-		return v.len() > 0
 	}
-	return true
+	o, _ := v.(*object)
+	return o.len() > 0
 }
 
 // MarshalJSON writes the object's keys in order.
@@ -301,19 +300,4 @@ func toNative(v any) any {
 		return out
 	}
 	return v
-}
-
-// fromNative converts a value built from Go maps and slices, such as a
-// decoded tool argument, to this package's types. A map's keys come out
-// sorted, since a Go map has no order.
-func fromNative(v any) any {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return nil
-	}
-	out, err := decode(raw)
-	if err != nil {
-		return nil
-	}
-	return out
 }
