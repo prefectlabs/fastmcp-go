@@ -18,7 +18,9 @@ Remove this file when the work lands.
   cached; store failures fall through to running the request.
 - Checks run by the builder: `GOTOOLCHAIN=go1.27.5 make check` (root
   13805/13805 statements), `go test -race -shuffle=on -count=5
-  ./middleware .`, and Go 1.26.12 tests before the rebase.
+  ./middleware .`, and Go 1.26.12 tests before the rebase.  After the rebase the
+  coordinator ran `make conformance` (189 passed / 2 failed, the
+  baseline) and `make interop`; both passed.
 
 ## Left
 
@@ -26,9 +28,7 @@ Remove this file when the work lands.
    processes, header checks on a hit, and a change racing a store under
    the old generation.  Partial findings, if any, are in the review
    notes the coordinator kept; re-run the review if they are missing.
-2. Run `make conformance` (expect 189 passed / 2 failed) and
-   `make interop` after the rebase.
-3. Squash, probe macOS and Windows with a draft PR, land on main.
+2. Squash, probe macOS and Windows with a draft PR, land on main.
 
 ## Departures from Python
 
