@@ -107,13 +107,13 @@ func (e *tooLargeError) Error() string {
 func (c caller) send(ctx context.Context, r *route, args *object) (*apiResponse, error) {
 	built, err := build(r, c.base, args)
 	if err != nil {
-		return nil, fmt.Errorf("error building request for %s %s: %w", r.Method, r.Path, err)
+		return nil, fmt.Errorf("Error building request for %s %s: %w", r.Method, r.Path, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	req, err := c.request(ctx, built)
 	if err != nil {
-		return nil, fmt.Errorf("error building request for %s %s: %w", r.Method, r.Path, err)
+		return nil, fmt.Errorf("Error building request for %s %s: %w", r.Method, r.Path, err)
 	}
 	res, err := c.client.Do(req)
 	if err != nil {

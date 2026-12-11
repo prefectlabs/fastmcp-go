@@ -220,7 +220,7 @@ func build(r *route, base string, args *object) (*builtRequest, error) {
 		}
 		value := simpleString(header.get(name), explode)
 		if strings.ContainsAny(value, "\r\n") {
-			return nil, fmt.Errorf("header parameter %q contains a line break", name)
+			return nil, fmt.Errorf("Header parameter '%s' contains a line break", name)
 		}
 		req.headers = append(req.headers, [2]string{name, value})
 	}
@@ -265,19 +265,22 @@ func (req *builtRequest) setBody(r *route, body any) error {
 				defs.set(k, own.get(k))
 			}
 		}
-		form := formData(fields, schema, r.body.encoding[raw], defs)
-		req.body = []byte(form.Encode())
+		req.body = []byte(formData(fields, schema, r.body.encoding[raw], defs))
 		req.contentType = "application/x-www-form-urlencoded"
 	case isObject || isList || declared == "application/json" || strings.HasSuffix(declared, "+json"):
+		// A media type other than plain application/json is written as
+		// Python's json.dumps writes it, as Python FastMCP sends it.
+		if raw != "application/json" && strings.Contains(declared, "json") {
+			req.body = []byte(pyDumps(body, true))
+			req.contentType = raw
+			break
+		}
 		encoded, err := marshal(body)
 		if err != nil {
 			return err
 		}
 		req.body = encoded
 		req.contentType = "application/json"
-		if raw != "application/json" && strings.Contains(declared, "json") {
-			req.contentType = raw
-		}
 	default:
 		req.body = []byte(scalarString(body))
 		req.contentType = raw
@@ -357,13 +360,15 @@ func defaultMultipartEncoding(enc *object) bool {
 	return true
 }
 
-// formData encodes a URL-encoded form's fields. A field whose schema is
+// formData encodes a URL-encoded form's fields, in the order of the
+// call's arguments. A field whose schema is
 // an object, or an array of objects, is JSON, as the OpenAPI encoding
 // object's default content type for it says, unless its encoding names
 // another; scalars and arrays of scalars use the form's own encoding.
-func formData(fields, schema, encoding, defs *object) url.Values {
+func formData(fields, schema, encoding, defs *object) string {
 	props, extra := formPropertySchemas(schema, defs)
-	form := url.Values{}
+	var form []string
+	add := func(name, value string) { form = append(form, url.QueryEscape(name)+"="+url.QueryEscape(value)) }
 	for _, name := range fields.keyList() {
 		value := fields.get(name)
 		var asJSON bool
@@ -384,19 +389,18 @@ func formData(fields, schema, encoding, defs *object) url.Values {
 		case []any:
 			if !asJSON {
 				for _, item := range v {
-					form.Add(name, scalarString(item))
+					add(name, scalarString(item))
 				}
 				continue
 			}
 		}
 		if asJSON {
-			encoded, _ := marshal(value)
-			form.Add(name, string(encoded))
+			add(name, pyDumps(value, true))
 			continue
 		}
-		form.Add(name, formScalar(value))
+		add(name, formScalar(value))
 	}
-	return form
+	return strings.Join(form, "&")
 }
 
 // formScalar writes a form value as httpx does, with null as empty.
@@ -520,7 +524,7 @@ func schemaIsArrayOfObjects(schema any, defs *object, value []any, active []stri
 	return false
 }
 
-var errMissingPathParams = errors.New("missing required path parameters")
+var errMissingPathParams = errors.New("Missing required path parameters")
 
 // buildURL substitutes the path parameters into the path template and
 // appends it to the base URL. Each value is percent-encoded, with "." too,

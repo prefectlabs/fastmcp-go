@@ -27,8 +27,6 @@ type tool struct {
 	route  *route
 	wire   *mcp.Tool
 	output *object
-	// accepted are the argument names a call may use.
-	accepted []string
 }
 
 type resource struct {
@@ -175,14 +173,7 @@ func (p *provider) addTool(cfg config, r *route, name string, tags []string) {
 	if output != nil {
 		wire.OutputSchema = output
 	}
-	accepted := slices.Clone(r.inputSchema.vals["properties"].(*object).keys) //nolint:forcetypeassert // combineSchemas always sets properties
-	for _, a := range r.arguments {
-		if !slices.Contains(accepted, a.name) {
-			accepted = append(accepted, a.name)
-		}
-	}
-	slices.Sort(accepted)
-	p.tools = append(p.tools, &tool{route: r, wire: wire, output: output, accepted: accepted})
+	p.tools = append(p.tools, &tool{route: r, wire: wire, output: output})
 }
 
 func (p *provider) addResource(cfg config, r *route, name string, tags []string) {
@@ -307,22 +298,6 @@ func (p *provider) CallTool(ctx context.Context, req *mcp.CallToolRequest) (mcp.
 	args, err := decodeArguments(req.Params.Arguments)
 	if err != nil {
 		return nil, true, fastmcp.Errorf("invalid arguments: %v", err)
-	}
-	if !t.route.jsonBodyAcceptsExtraProperties() {
-		var unknown []string
-		for _, k := range args.keyList() {
-			if !slices.Contains(t.accepted, k) {
-				unknown = append(unknown, k)
-			}
-		}
-		if len(unknown) > 0 {
-			slices.Sort(unknown)
-			accepted := strings.Join(t.accepted, ", ")
-			if accepted == "" {
-				accepted = "none"
-			}
-			return nil, true, fastmcp.Errorf("Unknown arguments: %s. Accepted: %s", strings.Join(unknown, ", "), accepted)
-		}
 	}
 	if missing := missingPathArguments(t.route, args); len(missing) > 0 {
 		return nil, true, fastmcp.Errorf("Missing required arguments: %s", strings.Join(missing, ", "))

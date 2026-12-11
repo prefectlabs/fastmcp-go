@@ -1,6 +1,7 @@
 package openapi
 
 import (
+	"encoding/json"
 	"strings"
 )
 
@@ -96,11 +97,29 @@ func hasOpenAPIKeywords(o *object) bool {
 		}
 	}
 	for _, b := range exclusiveBounds {
-		if _, ok := o.get(b[0]).(bool); ok {
+		if _, ok := exclusiveFlag(o.get(b[0])); ok {
 			return true
 		}
 	}
 	return false
+}
+
+// exclusiveFlag reads a 3.0 exclusive bound's flag. Python FastMCP reads
+// the document with pydantic, which takes 0 and 1 for false and true, as
+// some generators write them.
+func exclusiveFlag(v any) (flag, ok bool) {
+	switch v := v.(type) {
+	case bool:
+		return v, true
+	case json.Number:
+		switch v {
+		case "0":
+			return false, true
+		case "1":
+			return true, true
+		}
+	}
+	return false, false
 }
 
 // hasAccessProperty reports whether one of o's properties is marked with
@@ -161,7 +180,7 @@ func (c converter) subNeedsConversion(sub *object) bool {
 func convertExclusiveBounds(o *object) *object {
 	result := o.clone()
 	for _, b := range exclusiveBounds {
-		flag, ok := result.get(b[0]).(bool)
+		flag, ok := exclusiveFlag(result.get(b[0]))
 		if !ok {
 			continue
 		}

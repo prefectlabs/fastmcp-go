@@ -1,0 +1,134 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "store", "version": "1.0.0"},
+  "paths": {
+    "/items/{id}": {
+      "get": {
+        "operationId": "get_item",
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "fields", "in": "query", "schema": {"type": "array", "items": {"type": "string"}}},
+          {"name": "q", "in": "query", "schema": {"type": "string"}},
+          {"name": "X-Trace", "in": "header", "schema": {"type": "string"}},
+          {"name": "session", "in": "cookie", "schema": {"type": "string"}}
+        ],
+        "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}}}}}}}
+      },
+      "put": {
+        "operationId": "put_raw",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "requestBody": {"required": true, "content": {"text/plain; charset=utf-8": {"schema": {"type": "string"}}}},
+        "responses": {"204": {"description": "done"}}
+      },
+      "delete": {
+        "operationId": "delete_item",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "ok", "content": {"text/plain": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/items": {
+      "get": {
+        "operationId": "list_items",
+        "parameters": [
+          {"name": "tags", "in": "query", "style": "pipeDelimited", "schema": {"type": "array", "items": {"type": "string"}}},
+          {"name": "words", "in": "query", "style": "spaceDelimited", "explode": false, "schema": {"type": "array", "items": {"type": "string"}}},
+          {"name": "csv", "in": "query", "explode": false, "schema": {"type": "array", "items": {"type": "integer"}}},
+          {"name": "filter", "in": "query", "style": "deepObject", "schema": {"type": "object", "properties": {"color": {"type": "string"}, "size": {"type": "integer"}}}},
+          {"name": "range", "in": "query", "explode": false, "schema": {"type": "object", "properties": {"lo": {"type": "number"}, "hi": {"type": "number"}}}},
+          {"name": "flat", "in": "query", "schema": {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "boolean"}}}},
+          {"name": "limit", "in": "query", "schema": {"type": "number"}},
+          {"name": "active", "in": "query", "schema": {"type": "boolean"}},
+          {"name": "X-Ids", "in": "header", "schema": {"type": "array", "items": {"type": "integer"}}},
+          {"name": "X-Pair", "in": "header", "explode": true, "schema": {"type": "object", "properties": {"k": {"type": "string"}}}},
+          {"name": "prefs", "in": "cookie", "schema": {"type": "array", "items": {"type": "string"}}},
+          {"name": "packed", "in": "cookie", "explode": false, "schema": {"type": "array", "items": {"type": "string"}}},
+          {"name": "obj", "in": "cookie", "explode": false, "schema": {"type": "object", "properties": {"k": {"type": "string"}}}},
+          {"name": "spread", "in": "cookie", "schema": {"type": "object", "properties": {"k": {"type": "string"}}}}
+        ],
+        "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "array", "items": {"type": "string"}}}}}}
+      },
+      "post": {
+        "operationId": "create_item",
+        "parameters": [{"name": "name", "in": "query", "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {"name": {"type": "string"}, "price": {"type": "number"}, "note": {"type": ["string", "null"]}, "label": {"type": "string"}}
+        }}}},
+        "responses": {"201": {"description": "created", "content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "integer"}}}}}}}
+      }
+    },
+    "/bulk": {
+      "post": {
+        "operationId": "bulk",
+        "requestBody": {"content": {"application/vnd.api+json": {"schema": {"type": "array", "items": {"type": "integer"}}}}},
+        "responses": {"200": {"description": "ok"}}
+      }
+    },
+    "/nullable": {
+      "post": {
+        "operationId": "set_nullable",
+        "requestBody": {"content": {"application/json": {"schema": {"type": ["object", "null"], "properties": {"v": {"type": "integer"}}}}}},
+        "responses": {"200": {"description": "ok", "content": {"application/json": {}}}}
+      }
+    },
+    "/upload": {
+      "post": {
+        "operationId": "upload",
+        "requestBody": {"content": {"multipart/form-data": {"schema": {"type": "object", "properties": {"title": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}, "count": {"type": "integer"}}}}}},
+        "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "object"}}}}}
+      }
+    },
+    "/login": {
+      "post": {
+        "operationId": "login",
+        "requestBody": {"content": {"application/x-www-form-urlencoded": {"schema": {"type": "object", "properties": {
+          "user": {"type": "string"}, "meta": {"type": "object", "properties": {"a": {"type": "integer"}}}, "roles": {"type": "array", "items": {"type": "string"}}, "items": {"type": "array", "items": {"$ref": "#/components/schemas/Pair"}}, "ratio": {"type": "number"}, "opt": {"type": ["string", "null"]}
+        }}}}},
+        "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "object", "properties": {"token": {"type": "string"}}}}}}}
+      }
+    },
+    "/matrix/{coords}/{point}": {
+      "get": {
+        "operationId": "matrix",
+        "parameters": [
+          {"name": "coords", "in": "path", "required": true, "style": "matrix", "explode": true, "schema": {"type": "array", "items": {"type": "integer"}}},
+          {"name": "point", "in": "path", "required": true, "style": "matrix", "schema": {"type": "object", "properties": {"x": {"type": "integer"}, "y": {"type": "integer"}}}}
+        ],
+        "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "string"}}}}}
+      }
+    },
+    "/label/{ids}/{obj}/{plain}": {
+      "get": {
+        "operationId": "label",
+        "parameters": [
+          {"name": "ids", "in": "path", "required": true, "style": "label", "explode": true, "schema": {"type": "array", "items": {"type": "string"}}},
+          {"name": "obj", "in": "path", "required": true, "explode": true, "schema": {"type": "object", "properties": {"k": {"type": "string"}}}},
+          {"name": "plain", "in": "path", "required": true, "style": "matrix", "schema": {"type": "string"}}
+        ],
+        "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "integer"}}}}}
+      }
+    },
+    "/count": {
+      "get": {
+        "operationId": "count",
+        "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "integer"}}}}}
+      }
+    },
+    "/loose": {
+      "get": {
+        "operationId": "loose",
+        "responses": {"200": {"description": "ok"}}
+      }
+    },
+    "/conflict/{id}": {
+      "post": {
+        "operationId": "conflict",
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {"id": {"type": "string"}, "extra": {"type": "string"}}, "additionalProperties": true}}}},
+        "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "object"}}}}}
+      }
+    }
+  },
+  "components": {"schemas": {"Pair": {"type": "object", "properties": {"k": {"type": "string"}}}}}
+}

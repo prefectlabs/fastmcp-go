@@ -1,0 +1,1097 @@
+{
+ "body accepts extra properties": {
+  "requests": [
+   {
+    "body": "{\"id\":\"b\",\"extra\":\"e\",\"other\":\"o\"}",
+    "headers": {
+     "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "http://api.test/v1/conflict/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {}
+  }
+ },
+ "dot inside value": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/v1%2E2"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {}
+  }
+ },
+ "dot segment": {
+  "requests": [],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Error calling tool 'get_item': Error building request for GET /items/{id}: ValueError: Path parameter 'id' cannot contain dot segments",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "double encoded dot segment": {
+  "requests": [],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Error calling tool 'get_item': Error building request for GET /items/{id}: ValueError: Path parameter 'id' cannot contain dot segments",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "empty lists": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"result\":[]}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "result": []
+   }
+  }
+ },
+ "encoded dot segment": {
+  "requests": [],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Error calling tool 'get_item': Error building request for GET /items/{id}: ValueError: Path parameter 'id' cannot contain dot segments",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "form": {
+  "requests": [
+   {
+    "body": "user=u+s&meta=%7B%22a%22%3A+1%7D&roles=r1&roles=r2&items=%5B%7B%22k%22%3A+%22v%22%7D%5D&ratio=0.1",
+    "headers": {
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "method": "POST",
+    "url": "http://api.test/v1/login"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"token\":\"t\"}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "token": "t"
+   }
+  }
+ },
+ "json body": {
+  "requests": [
+   {
+    "body": "{\"name\":\"widg\u00c3\u00a9t \u00e2\u0098\u0083\",\"price\":9.5,\"note\":null}",
+    "headers": {
+     "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "http://api.test/v1/items"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"id\":7}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "id": 7
+   }
+  }
+ },
+ "json body and query share a name": {
+  "requests": [
+   {
+    "body": "{\"name\":\"body\",\"label\":\"l\"}",
+    "headers": {
+     "content-type": "application/json"
+    },
+    "method": "POST",
+    "url": "http://api.test/v1/items?name=q"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"id\":8}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "id": 8
+   }
+  }
+ },
+ "json text without json type": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/loose"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"a\":1}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "a": 1
+   }
+  }
+ },
+ "label": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/label/.a.b%2Ec/k=v/;plain=p"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"result\":5}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "result": 5
+   }
+  }
+ },
+ "long error body": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Error calling tool 'get_item': HTTP error 400: Bad Request - \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u2026 (truncated)",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "matrix": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/matrix/;coords=1;coords=2/;point=x,1,y,2"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"result\":\"m\"}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "result": "m"
+   }
+  }
+ },
+ "multipart": {
+  "requests": [
+   {
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"title\"\r\n\r\nt\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"tags\"\r\n\r\na\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"tags\"\r\n\r\nb\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"count\"\r\n\r\n2\r\n--BOUNDARY--\r\n",
+    "headers": {
+     "content-type": "multipart/form-data; boundary=BOUNDARY"
+    },
+    "method": "POST",
+    "url": "http://api.test/v1/upload"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {}
+  }
+ },
+ "no output schema list": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/loose"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "fastmcp": {
+     "wrap_result": true
+    },
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"result\":[1,2]}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "result": [
+     1,
+     2
+    ]
+   }
+  }
+ },
+ "no output schema object": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/loose"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"a\":[1,2.5,\"x\"]}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "a": [
+     1,
+     2.5,
+     "x"
+    ]
+   }
+  }
+ },
+ "not found json": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Error calling tool 'get_item': HTTP error 404: Not Found - {\"detail\": \"no such item \u00e9\"}",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "null optional is dropped": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {}
+  }
+ },
+ "null whole body": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "POST",
+    "url": "http://api.test/v1/nullable"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"ok\":true}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "ok": true
+   }
+  }
+ },
+ "only path": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/42"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"id\":\"42\",\"name\":\"caf\u00e9\"}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "id": "42",
+    "name": "caf\u00e9"
+   }
+  }
+ },
+ "path query header cookie": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {
+     "cookie": "session=s%3B1%202",
+     "x-trace": "t1"
+    },
+    "method": "GET",
+    "url": "http://api.test/v1/items/a%20b%2Fc?fields=x&fields=y&q=hi+there%26more"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"id\":\"a\"}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "id": "a"
+   }
+  }
+ },
+ "rate limited": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Rate limited by upstream API, please retry later",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "raw text body": {
+  "requests": [
+   {
+    "body": "caf\u00c3\u00a9 text",
+    "headers": {
+     "content-type": "text/plain; charset=utf-8"
+    },
+    "method": "PUT",
+    "url": "http://api.test/v1/items/3"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete"
+  }
+ },
+ "read binary resource": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/loose"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "cacheScope": "private",
+   "contents": [
+    {
+     "blob": "AQI=",
+     "mimeType": "application/json",
+     "uri": "resource://loose"
+    }
+   ],
+   "resultType": "complete",
+   "ttlMs": 0
+  }
+ },
+ "read resource": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/count"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "cacheScope": "private",
+   "contents": [
+    {
+     "mimeType": "application/json",
+     "text": "{\"n\": 5, \"s\": \"\\u00e9\"}",
+     "uri": "resource://count"
+    }
+   ],
+   "resultType": "complete",
+   "ttlMs": 0
+  }
+ },
+ "read template": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/a%20b"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "cacheScope": "private",
+   "contents": [
+    {
+     "mimeType": "application/json",
+     "text": "{\"id\": \"a b\"}",
+     "uri": "resource://get_item/a%20b"
+    }
+   ],
+   "resultType": "complete",
+   "ttlMs": 0
+  }
+ },
+ "read template error": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/x"
+   }
+  ],
+  "result": {
+   "error": "Error reading resource 'resource://get_item/x': HTTP error 404: Not Found - gone"
+  }
+ },
+ "read template with query": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/x"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "cacheScope": "private",
+   "contents": [
+    {
+     "mimeType": "application/json",
+     "text": "{}",
+     "uri": "resource://get_item/x?y=1#z"
+    }
+   ],
+   "resultType": "complete",
+   "ttlMs": 0
+  }
+ },
+ "read text resource": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/loose"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "cacheScope": "private",
+   "contents": [
+    {
+     "mimeType": "application/json",
+     "text": "hello",
+     "uri": "resource://loose"
+    }
+   ],
+   "resultType": "complete",
+   "ttlMs": 0
+  }
+ },
+ "read vendor json resource": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/count"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "cacheScope": "private",
+   "contents": [
+    {
+     "mimeType": "application/problem+json",
+     "text": "[1, 2.0]",
+     "uri": "resource://count"
+    }
+   ],
+   "resultType": "complete",
+   "ttlMs": 0
+  }
+ },
+ "read xml resource": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/loose"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "cacheScope": "private",
+   "contents": [
+    {
+     "mimeType": "application/json",
+     "text": "<a/>",
+     "uri": "resource://loose"
+    }
+   ],
+   "resultType": "complete",
+   "ttlMs": 0
+  }
+ },
+ "redirect": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Error calling tool 'get_item': HTTP error 302: Found - Location: https://elsewhere.test/login",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "server error html": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Error calling tool 'get_item': HTTP error 502: Bad Gateway",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "server error html without type": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Error calling tool 'get_item': HTTP error 503: Service Unavailable",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "server error text": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "Error calling tool 'get_item': HTTP error 500: Internal Server Error - boom",
+     "type": "text"
+    }
+   ],
+   "isError": true,
+   "resultType": "complete"
+  }
+ },
+ "styled query and headers": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {
+     "cookie": "prefs=p1; prefs=p%202; packed=a%2Cb,c%3Dd; obj=k,v%20w; k=v",
+     "x-ids": "1,2",
+     "x-pair": "k=v"
+    },
+    "method": "GET",
+    "url": "http://api.test/v1/items?tags=a%7Cb+c&words=x+y&csv=1%2C2%2C3&filter%5Bcolor%5D=red&filter%5Bsize%5D=2&range=lo%2C1.5%2Chi%2C1e%2B21&a=1&b=true&limit=2.0&active=false"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"result\":[\"a\",\"b\"]}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "result": [
+     "a",
+     "b"
+    ]
+   }
+  }
+ },
+ "text response": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "DELETE",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "error": "Tool delete_item has an output schema but did not return structured content"
+  }
+ },
+ "unknown arguments": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/items/1"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {}
+  }
+ },
+ "vendor json array body": {
+  "requests": [
+   {
+    "body": "[1, 2]",
+    "headers": {
+     "content-type": "application/vnd.api+json"
+    },
+    "method": "POST",
+    "url": "http://api.test/v1/bulk"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "fastmcp": {
+     "wrap_result": true
+    },
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"result\":\"done\"}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "result": "done"
+   }
+  }
+ },
+ "wrapped scalar": {
+  "requests": [
+   {
+    "body": "",
+    "headers": {},
+    "method": "GET",
+    "url": "http://api.test/v1/count"
+   }
+  ],
+  "result": {
+   "_meta": {
+    "io.modelcontextprotocol/serverInfo": {
+     "name": "OpenAPI Server",
+     "version": "4.2.9.dev266+039ca250b"
+    }
+   },
+   "content": [
+    {
+     "text": "{\"result\":5}",
+     "type": "text"
+    }
+   ],
+   "isError": false,
+   "resultType": "complete",
+   "structuredContent": {
+    "result": 5
+   }
+  }
+ }
+}

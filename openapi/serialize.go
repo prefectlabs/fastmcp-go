@@ -123,11 +123,11 @@ func encodePathScalar(name string, v any) (string, error) {
 	decoded := serialized
 	for i := 0; ; i++ {
 		if i == maxPathDecodings {
-			return "", fmt.Errorf("path parameter %s has too many encoding layers", pyRepr(name))
+			return "", fmt.Errorf("Path parameter '%s' has too many encoding layers", name)
 		}
 		for _, part := range strings.Split(strings.ReplaceAll(decoded, `\`, "/"), "/") {
 			if part == "." || part == ".." {
-				return "", fmt.Errorf("path parameter %s %w", pyRepr(name), errDotSegment)
+				return "", fmt.Errorf("Path parameter '%s' %w", name, errDotSegment)
 			}
 		}
 		expanded := pyUnquote(decoded)
@@ -190,7 +190,7 @@ func restyle(name string, v any, segment, style string, explode bool) (string, e
 		}
 		segment = "." + segment
 		if strings.Trim(segment, ".") == "" {
-			return "", fmt.Errorf("path parameter %s cannot serialize to a dot segment", pyRepr(name))
+			return "", fmt.Errorf("Path parameter '%s' cannot serialize to a dot segment", name)
 		}
 		return segment, nil
 	}
@@ -337,8 +337,10 @@ func serializeCookies(r *route, cookies *object) ([][2]string, error) {
 
 func cookieScalar(name string, v any) (string, error) {
 	switch v.(type) {
-	case *object, []any:
-		return "", fmt.Errorf("cookie parameter %s contains a nested value; cookies hold only scalar values", pyRepr(name))
+	case *object:
+		return "", fmt.Errorf("Cookie parameter '%s' contains a nested dict; cookie form serialization supports only scalar values", name)
+	case []any:
+		return "", fmt.Errorf("Cookie parameter '%s' contains a nested list; cookie form serialization supports only scalar values", name)
 	}
 	return quote(scalarString(v), cookieSafe), nil
 }

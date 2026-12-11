@@ -13,6 +13,7 @@ import (
 
 	fastmcp "github.com/prefectlabs/fastmcp-go"
 	"github.com/prefectlabs/fastmcp-go/fastmcptest"
+	"github.com/prefectlabs/fastmcp-go/middleware"
 	"github.com/prefectlabs/fastmcp-go/openapi"
 )
 
@@ -34,7 +35,12 @@ var goldenConfigs = map[string][]openapi.Option{
 // opts, as JSON values.
 func listed(t *testing.T, doc []byte, opts ...openapi.Option) map[string]any {
 	t.Helper()
-	s, err := openapi.New("golden", doc, append([]openapi.Option{openapi.WithBaseURL("http://api.test")}, opts...)...)
+	// Python adds DereferenceRefsMiddleware to every server by default.
+	defaults := []openapi.Option{
+		openapi.WithBaseURL("http://api.test"),
+		openapi.WithServerOptions(fastmcp.WithMiddleware(middleware.NewDereferenceRefsMiddleware())),
+	}
+	s, err := openapi.New("golden", doc, append(defaults, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,5 +155,3 @@ func TestComponentsMatchPython(t *testing.T) {
 		})
 	}
 }
-
-var _ = fastmcp.New
