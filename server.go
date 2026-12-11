@@ -43,6 +43,8 @@ type Server struct {
 
 	// changes tells subscribers which component lists changed.
 	changes *changeBus
+	// generation counts the list changes the bus has published.
+	generation atomic.Uint64
 
 	// adding serializes adding components, from the duplicate check to
 	// the registration, so that WithOnDuplicate holds for concurrent adds.
@@ -269,6 +271,7 @@ func New(name string, opts ...ServerOption) *Server {
 		WebsiteURL:  cfg.display.websiteURL,
 		Icons:       cfg.display.icons,
 	}, sdkOpts)
+	s.changes.listen(s.countGeneration)
 	s.changes.listen(s.countAnnouncements)
 	s.changes.listen(s.notifyListeners)
 	s.mcp.AddSendingMiddleware(s.screenListChanges)

@@ -461,6 +461,37 @@ clients see it, and it sends `notifications/resources/updated` to the
 clients subscribed to that URI. It returns no error when nobody is
 subscribed.
 
+## Knowing when what callers see has changed
+
+`fastmcp.ChangeGeneration(ctx)` returns a number that grows each time the
+lists of the server running the request change: `Server.Disable`, `Enable`,
+and `EnableOnly`, a component or provider added or removed,
+`AddVersionFilter`, the Notify methods, a caller's `EnableComponents`,
+`DisableComponents`, or `ResetVisibility`, and any of these on a mounted
+server. Middleware that keeps something it computed for a request, as
+[`ResponseCachingMiddleware`](middleware.md#response-caching) does,
+stores the number beside it and drops it when the number differs. The
+number means nothing alone, and it counts changes made in this process; a
+rule another process writes to a shared session store does not move it.
+
+```go
+func (m *listMemo) OnListTools(ctx context.Context, req *mcp.ListToolsRequest, next fastmcp.CallNext[*mcp.ListToolsRequest, *mcp.ListToolsResult]) (*mcp.ListToolsResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	generation := fastmcp.ChangeGeneration(ctx)
+	if m.tools != nil && m.generation == generation {
+		return m.tools, nil
+	}
+	tools, err := next(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	m.generation, m.tools = generation, tools
+	m.lists++
+	return tools, nil
+}
+```
+
 ## After the request
 
 A handler normally reads its request from the context the server passes

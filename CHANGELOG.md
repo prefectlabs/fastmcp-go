@@ -12,6 +12,13 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
 
 ### Added
 
+- `middleware.ResponseCachingMiddleware`, Python FastMCP's response
+  cache, keeps tool results, resource reads, prompts, and lists in a
+  `store.Store` until their TTL ends. Unlike Python's, an entry belongs to
+  one caller's token and expires with any change to what callers see, a
+  store failure is a miss, `MaxEntries` bounds what it keeps, and
+  `skill://` resources are always read. `fastmcp.ChangeGeneration` is the
+  counter behind that, for middleware of your own.
 - Session state, Python FastMCP's: `UserSession` returns the caller's own
   session, keyed by its token's client ID, issuer, and subject, and
   `SessionProvider` serves `create_session` and `end_session`, whose IDs a

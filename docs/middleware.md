@@ -286,6 +286,7 @@ that is invalid panics when you build it, as `fastmcp.AddTool` does.
 | `ErrorHandlingMiddleware` | Log and count errors, and turn them into JSON-RPC errors with Python's codes. |
 | `RetryMiddleware` | Run a failed request again with exponential backoff. |
 | `RateLimitingMiddleware`, `SlidingWindowRateLimitingMiddleware` | Refuse requests over a token-bucket or sliding-window limit, per client or globally. |
+| `ResponseCachingMiddleware` | Answer repeated tool calls, resource reads, prompt gets, and lists from a store, for each caller, until a TTL ends or what callers see changes. |
 | `ResponseLimitingMiddleware` | Cut a tool result over a size limit down to one text block. |
 | `ToolInjectionMiddleware` | List and call tools that no component of the server provides. |
 | `ToolTimeoutMiddleware` | End a tool call that runs past its timeout. |
@@ -450,6 +451,65 @@ s := fastmcp.New("limited", fastmcp.WithMiddleware(
 		Window:      time.Minute,
 	}),
 ))
+```
+
+### Response caching
+
+`ResponseCachingMiddleware` answers a repeated `tools/call`,
+`resources/read`, `prompts/get`, `tools/list`, `resources/list`, or
+`prompts/list` from a `store.Store` until its TTL ends: 5 minutes for
+lists, 1 hour for the rest, as in Python. The zero value of
+`ResponseCachingOptions` is those defaults and a new in-memory store.
+
+```go
+s := fastmcp.New("cached", fastmcp.WithMiddleware(
+	middleware.NewResponseCachingMiddleware(middleware.ResponseCachingOptions{
+		CallTool: middleware.CallToolCacheSettings{
+			CacheSettings: middleware.CacheSettings{TTL: 10 * time.Minute},
+			ExcludedTools: []string{"clock"},
+		},
+	}),
+))
+```
+
+A cached response is never another caller's. The key holds the caller's
+access token with its client ID, issuer, and subject, the component's
+version from `_meta.fastmcp.version`, the arguments with their keys
+sorted, and `fastmcp.ChangeGeneration`, so the next request misses after
+anything that changes what callers see: `Server.Disable` and `Enable`, a
+component or provider added or removed, a version filter, a Notify method,
+a rule a caller set with `EnableComponents`, and any of these on a mounted
+server. Requests without a token share one entry, so cache only what does
+not depend on a header or other state the key lacks, or add that state
+with `Partition`. A hit still runs the server's check of `Mcp-Param-*`
+headers.
+
+Never stored: an error, a tool result with `isError` set, a result that
+asks the client for input and the request that answers it, a result that is
+not a tool result, such as a task, and a response over `MaxItemSize`
+(1 MiB). A store that fails to read or write counts as a miss, so the
+request runs and no stale response is served. `MaxEntries` (10,000) deletes
+the oldest entries this middleware wrote. A hit is a decoded copy, so
+middleware after the cache sees only the misses. `skill://` resources are
+always read, because their files change on disk; `Live` chooses others.
+`Statistics` returns hits, misses, and puts for each method.
+
+Departures from Python: the key's caller and generation parts, the
+`MaxEntries` limit, the fail-open store, and the skill and tasks rules
+above. Python keys a list by token alone and keeps it for the TTL. Give
+two servers that share a store different `Partition` values, or different
+stores.
+
+```go
+cache := middleware.NewResponseCachingMiddleware(middleware.ResponseCachingOptions{
+	Store:       store.NewMemory(),
+	MaxEntries:  1000,
+	MaxItemSize: 64 << 10,
+	Partition: func(ctx context.Context) string {
+		return fastmcp.Headers(ctx).Get("X-Tenant")
+	},
+	Live: func(uri string) bool { return uri == "data://clock" },
+})
 ```
 
 ### Response size limits
