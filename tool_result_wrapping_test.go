@@ -124,6 +124,28 @@ func TestWrappedResultReportsSerializationErrors(t *testing.T) {
 	}
 }
 
+type brokenObject struct{ Value int }
+
+func (brokenObject) MarshalJSON() ([]byte, error) { return nil, errors.New("cannot encode object") }
+
+func TestObjectResultReportsSerializationErrors(t *testing.T) {
+	t.Parallel()
+	s := fastmcp.New("tools")
+	fastmcp.AddTool(s, "value", func(context.Context, struct{}) (brokenObject, error) {
+		return brokenObject{Value: 3}, nil
+	}, fastmcp.OutputSchema(&jsonschema.Schema{Type: "object"}))
+	cs := connect(t, s)
+
+	res := callTool(t, cs, "value", nil)
+	tool := listedTool(t, cs, "value")
+	if !res.IsError || !strings.Contains(resultJSON(t, res), "cannot encode object") {
+		t.Fatalf("got %s", resultJSON(t, res))
+	}
+	if got := wireJSON(t, tool.OutputSchema); got != `{"type":"object"}` {
+		t.Fatalf("output schema %s", got)
+	}
+}
+
 func TestExplicitNonObjectOutputSchemaIsWrapped(t *testing.T) {
 	t.Parallel()
 	s := fastmcp.New("tools")
