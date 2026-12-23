@@ -15,6 +15,15 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
 - The `oauth` routes read at most 64 KiB of a request body, down from 4 MiB,
   since they read it before they know the caller.
 
+- The authorization server keeps less for each unauthenticated request. A
+  client ID or `resource` over 2048 bytes, a `code_challenge` over 128 bytes,
+  and registration metadata over 16 KiB are refused; a long `ETag` is dropped;
+  and failed fetches and client assertions are remembered without their full
+  text.
+
+- Warnings about client ID metadata documents are logged at most 10 times a
+  minute each, and quote at most 256 bytes of what a client sent.
+
 - A request body must arrive within 30 seconds, which `RequestBodyTimeout`
   changes, on the server `Run` starts and in `Server.Handler`,
   `Server.Routes`, and `AuthRoutes`. A late one gets 408. Slow calls and open
@@ -33,6 +42,21 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
   caller's transport, verified token, and headers eligible for forwarding.
 
 ### Fixed
+
+- A client ID metadata document stays usable under load and during an outage. A
+  fetch past a limit waits up to 5 seconds, in place of failing at once; new
+  documents do not use up the room for refreshes on their domain; and the cache
+  drops the document used least recently, not the one stored first. An expired
+  document is also served while its host's name does not resolve, and after 2
+  seconds while the host hangs.
+
+- A client whose metadata document cannot be fetched for now gets 503 with
+  `temporarily_unavailable` and `Retry-After`, not `invalid_client`.
+  `CIMDManager.GetClient` returns `ErrCIMDUnavailable`, and errors from
+  `auth/ssrf` that may not last wrap `ssrf.ErrUnavailable`.
+
+- A `ProxyCommand` program that dies during a request always counts as failed
+  for the restart delay. An unsent request could hide the failure.
 
 - A request to a `ProxyCommand` program that exited before it could read the
   request is sent once more, to a new start of the program, in place of

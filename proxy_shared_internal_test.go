@@ -466,6 +466,56 @@ func TestARetryKeepsTheRestartDelay(t *testing.T) {
 	})
 }
 
+// A program that dies with a request in progress has failed, even when a
+// request that sent it nothing is the first to notice.
+func TestACrashIsCountedBeforeItsRequestLeaves(t *testing.T) {
+	t.Parallel()
+	g, _ := echoProgram()
+	p := NewProxyProvider(g.target())
+	call := echoAfter(func() {})
+	if err := p.do(t.Context(), call); err != nil {
+		t.Fatal(err)
+	}
+	b := p.session
+	sentGo, unsentGo, returned := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	entered, done := make(chan struct{}, 2), make(chan error, 2)
+	go func() {
+		done <- p.do(context.Background(), func(ctx context.Context, b *backendSession, f *frontCall) error {
+			defer close(returned)
+			f.sent.Store(true)
+			entered <- struct{}{}
+			<-sentGo
+			return call(ctx, b, f)
+		})
+	}()
+	go func() {
+		done <- p.do(context.Background(), echoAfter(func() {
+			entered <- struct{}{}
+			<-unsentGo
+		}))
+	}()
+	<-entered
+	<-entered
+	g.exit()
+	for !b.ended.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	// The unsent request takes the lock first, after the other's operation
+	// has returned.
+	p.mu.Lock()
+	close(unsentGo)
+	time.Sleep(50 * time.Millisecond)
+	close(sentGo)
+	<-returned
+	time.Sleep(50 * time.Millisecond)
+	p.mu.Unlock()
+	first, second := <-done, <-done
+	if p.retryAt.IsZero() || (first == nil) == (second == nil) {
+		t.Errorf("next start at %v; the requests got %v and %v, want one error", p.retryAt, first, second)
+	}
+	_ = p.Stop(context.Background())
+}
+
 // An operation of several requests is not run again once the program has
 // read one of them.
 func TestAnOperationTheProgramHasReadPartOfIsNotRunAgain(t *testing.T) {

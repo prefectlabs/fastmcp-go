@@ -194,11 +194,12 @@ func (b *backendSession) only() *frontCall {
 	return b.fronts[0]
 }
 
-// busy reports whether a front request is using the connection.
+// busy reports whether the backend has read a front request that is still
+// using the connection.
 func (b *backendSession) busy() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return len(b.fronts) > 0
+	return slices.ContainsFunc(b.fronts, func(f *frontCall) bool { return f.sent.Load() })
 }
 
 // withToken returns the front request whose progress token is token.

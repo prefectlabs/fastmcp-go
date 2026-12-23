@@ -142,7 +142,11 @@ func (p *ProxyProvider) attempt(ctx context.Context, op backendOp) (unread bool,
 		return false, err
 	}
 	p.recordFront(ctx)
-	f, err := b.forward(ctx, op)
+	f := b.enter(ctx)
+	// f leaves after the outcome is counted, so that a request that finds
+	// the program gone meanwhile still sees f using it (dropEndedLocked).
+	defer func() { b.leave(f, err) }()
+	err = op(context.WithValue(ctx, frontCallKey{}, f), b, f)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch {
@@ -160,18 +164,10 @@ func (p *ProxyProvider) attempt(ctx context.Context, op backendOp) (unread bool,
 	return false, err
 }
 
-// forward runs op on b as one of the front requests it is forwarding.
-func (b *backendSession) forward(ctx context.Context, op backendOp) (f *frontCall, err error) {
-	f = b.enter(ctx)
-	defer func() { b.leave(f, err) }()
-	return f, op(context.WithValue(ctx, frontCallKey{}, f), b, f)
-}
-
 // dropEndedLocked forgets b, whose program has exited, unless a request
 // already has. A program that answered and then exited while idle did not
-// fail, so it starts again at once. One that exited during a request, which
-// has yet to return and count that (attempt), or before it answered any,
-// did.
+// fail, so it starts again at once. One that exited after it read a request
+// that attempt has yet to count, or before it answered any, did.
 func (p *ProxyProvider) dropEndedLocked(b *backendSession) {
 	if p.session != b {
 		return
