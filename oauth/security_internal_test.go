@@ -334,7 +334,6 @@ func TestDocumentsFollowTheRegistrationRules(t *testing.T) {
 	cases := []struct {
 		name, members string
 	}{
-		{"the JWT bearer grant", `"grant_types": ["authorization_code", "urn:ietf:params:oauth:grant-type:jwt-bearer"], "token_endpoint_auth_method": "none"`},
 		{"no authorization code grant", `"grant_types": ["refresh_token"]`},
 		{"no code response type", `"response_types": ["token"]`},
 	}
@@ -347,6 +346,20 @@ func TestDocumentsFollowTheRegistrationRules(t *testing.T) {
 				t.Errorf("GetClient = %+v, %v", client, err)
 			}
 		})
+	}
+}
+
+// claude.ai's document lists the JWT bearer grant, for servers that have it.
+func TestADocumentWithTheJWTBearerGrantLosesOnlyThatGrant(t *testing.T) {
+	t.Parallel()
+	members := `"grant_types": ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer"], "token_endpoint_auth_method": "none"`
+	m := managerFor(newDocHost(t, respond(withMember(documentFor(testDocURL), members))), CIMDOptions{Logger: discardLogger()})
+	client, err := m.GetClient(t.Context(), testDocURL)
+	if err != nil || client == nil {
+		t.Fatalf("GetClient = %+v, %v", client, err)
+	}
+	if want := []string{GrantAuthorizationCode, GrantRefreshToken}; !slices.Equal(client.GrantTypes, want) {
+		t.Errorf("GrantTypes = %q, want %q", client.GrantTypes, want)
 	}
 }
 

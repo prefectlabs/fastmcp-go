@@ -43,6 +43,9 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
 
 ### Fixed
 
+- A client ID metadata document that lists the JWT bearer grant, as claude.ai's
+  does, is accepted without that grant, not refused.
+
 - A client ID metadata document stays usable under load and during an outage. A
   fetch past a limit waits up to 5 seconds, in place of failing at once; new
   documents do not use up the room for refreshes on their domain; and the cache

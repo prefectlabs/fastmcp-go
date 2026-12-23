@@ -287,9 +287,9 @@ func ExampleNewCIMDManager() {
 A document's redirect URIs must also match `AllowedRedirectPatterns` when
 it is set. A document URL is always resolved from the document, never from
 the backend. A document gets no more than registration allows: it must
-have the `authorization_code` grant and the `code` response type, and may
-not have the JWT bearer grant. The scopes a document names are narrowed
-to `ClientRegistration.ValidScopes`; when neither that nor
+have the `authorization_code` grant and the `code` response type, and a
+JWT bearer grant that it lists is ignored. The scopes a document names are
+narrowed to `ClientRegistration.ValidScopes`; when neither that nor
 `CIMDOptions.ValidScopes` is set, they are narrowed to `RequiredScopes`,
 so with none of the three set a document client gets no scope, as in
 Python. A client ID URL with a username, a password, a fragment, or a `.`

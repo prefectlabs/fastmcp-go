@@ -103,10 +103,12 @@ with its own answer, in `departures` in `oauth/http_vectors_test.go`.
   `https://trusted.example.com@evil.example.com/cimd.json` names one host
   and fetches from another, which helps a phishing consent page.
 - **Departs from Python:** a document gets no more than registration
-  would allow. Its grant types must include `authorization_code` and must
-  not include the JWT bearer grant, and its response types must include
-  `code`, with the same rules as `register.go`; a document that breaks
-  them resolves to no client and is logged. Its scopes are narrowed to
+  would allow. Its grant types must include `authorization_code`, and
+  its response types must include `code`, with the same rules as
+  `register.go`; a document that breaks them resolves to no client and is
+  logged. Registration refuses the JWT bearer grant; a document may list
+  it, as claude.ai's does, because it is one document for every server, and
+  the client does not get the grant. Its scopes are narrowed to
   `ClientRegistration.ValidScopes` as well as `CIMDOptions.ValidScopes`.
   Python's `OAuthProxy` passes its valid scopes to its CIMD manager; the Go
   options are separate, so the provider applies both.

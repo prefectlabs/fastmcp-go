@@ -137,13 +137,13 @@ var ErrCIMDUnavailable = errors.New("oauth: the client ID metadata document cann
 // not a document URL, or the document is missing, not valid, or at an
 // address that may not be fetched, which it logs, as Python returns None.
 // When the document cannot be fetched now, but may be later, its error
-// wraps [ErrCIMDUnavailable], where Python returns None. Unlike Python, it also returns
-// nil for a document whose grant or response types dynamic client
-// registration would refuse: one without the authorization_code grant or
-// the code response type, or with the JWT bearer grant. It returns ctx's
-// error when ctx
-// ends first. The client's scope is the document's, narrowed by
-// RestrictScope, or DefaultScope when the document names none.
+// wraps [ErrCIMDUnavailable], where Python returns None. Unlike Python, it
+// also returns nil for a document without the authorization_code grant or
+// the code response type, which dynamic client registration would refuse. A
+// document may list the JWT bearer grant, for servers that offer it to such
+// clients; the client does not get it. It returns ctx's error when ctx ends
+// first. The client's scope is the document's, narrowed by RestrictScope, or
+// DefaultScope when the document names none.
 func (m *CIMDManager) GetClient(ctx context.Context, clientID string) (*Client, error) {
 	if !IsCIMDClientID(clientID) {
 		return nil, nil
@@ -161,7 +161,10 @@ func (m *CIMDManager) GetClient(ctx context.Context, clientID string) (*Client, 
 	}
 	// The document's author chose its grant types, as a client that
 	// registers itself does, so it gets no more than registration allows.
-	if problem := grantProblem(doc.GrantTypes, doc.ResponseTypes); problem != "" {
+	// A document is one for every server, though, so a grant this server
+	// keeps from it is left out, where registration refuses it.
+	grants := slices.DeleteFunc(slices.Clone(doc.GrantTypes), func(g string) bool { return g == GrantJWTBearer })
+	if problem := grantProblem(grants, doc.ResponseTypes); problem != "" {
 		m.warnings.warn("CIMD document refused", "client_id", shortened(clientID), "reason", problem)
 		return nil, nil
 	}
@@ -172,7 +175,7 @@ func (m *CIMDManager) GetClient(ctx context.Context, clientID string) (*Client, 
 	return &Client{
 		ClientID:                clientID,
 		ClientName:              doc.ClientName,
-		GrantTypes:              slices.Clone(doc.GrantTypes),
+		GrantTypes:              grants,
 		Scope:                   scope,
 		TokenEndpointAuthMethod: doc.TokenEndpointAuthMethod,
 		CIMD:                    doc,

@@ -121,7 +121,8 @@ func (p *Provider) register(w http.ResponseWriter, r *http.Request) {
 
 // grantProblem says why a client that registers itself may not have these
 // grant and response types, or returns "" when it may. A client ID
-// metadata document is held to the same rules.
+// metadata document is held to the same rules, without its JWT bearer
+// grant.
 func grantProblem(grantTypes, responseTypes []string) string {
 	switch {
 	case !slices.Contains(grantTypes, GrantAuthorizationCode):
