@@ -22,8 +22,9 @@ import (
 // that connection until the server shuts down. When the program exits, the
 // next request starts it again: at once when it had answered and was idle,
 // and after a delay that grows while it keeps failing. A request in
-// progress when it exits fails, and is not sent again. Its standard error
-// goes to this process's standard error.
+// progress when it exits fails, and is not sent again, unless it is certain
+// that the program read none of it: then it goes once to the program
+// started again. Its standard error goes to this process's standard error.
 //
 // The program gets only the environment variables Python's MCP SDK
 // passes, those a program needs to find its tools and its user, and those
@@ -147,7 +148,7 @@ func (t commandTransport) Connect(ctx context.Context) (mcp.Connection, error) {
 	}
 	process := t.cmd.Process
 	t.session.onKill(func() { _ = process.Kill() })
-	return &commandConn{notifyingConn: notifyingConn{Connection: conn, session: t.session}}, nil
+	return &commandConn{notifyingConn: notifyingConn{Connection: conn, session: t.session, atomicWrite: atomicPipeWrite(runtime.GOOS)}}, nil
 }
 
 // commandConn cancels the backend's subscriptions/listen requests before
@@ -167,7 +168,7 @@ func (c *commandConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 		c.listens = append(c.listens, req.ID)
 		c.mu.Unlock()
 	}
-	return c.Connection.Write(ctx, msg)
+	return c.notifyingConn.Write(ctx, msg)
 }
 
 func (c *commandConn) Close() error {

@@ -35,8 +35,9 @@ const proxyClientName = "fastmcp-go-proxy"
 type backendSession struct {
 	cs     *mcp.ClientSession
 	tokens atomic.Int64
-	// ended is set once a shared connection's reader has failed, as it
-	// does when the program exits, after which no request can use it.
+	// ended is set once reading from a shared connection or writing to it
+	// has failed, as it does when the program exits, after which no request
+	// can use it.
 	ended atomic.Bool
 	// answered is set once a request on a shared connection has succeeded.
 	// ProxyProvider.mu guards it.
@@ -63,6 +64,9 @@ type frontCall struct {
 	// token is the progress token the proxy sent the backend for this
 	// request, or "" when the client asked for no progress.
 	token string
+	// sent is set once the backend may have read a request made for this
+	// one.
+	sent atomic.Bool
 	// number is how many front requests had entered the session before
 	// this one.
 	number uint64
@@ -290,12 +294,16 @@ func (b *backendSession) forwardProgress(params *mcp.ProgressNotificationParams)
 // closes between requests, so notifyingConn reads log messages and
 // progress below go-sdk and forwards each before the reader takes the
 // next message: one sent before a response is forwarded before the call
-// returns. It also marks the session ended when reading fails, which is the
-// first the proxy learns of a program that exited. go-sdk's connection for
-// a command keeps no session state, so wrapping it loses nothing.
+// returns. It also marks the session ended when reading or writing fails,
+// which is the first the proxy learns of a program that exited, and records
+// on the front request whether the program may have read what was sent for
+// it. go-sdk's connection for a command keeps no session state, so wrapping
+// it loses nothing.
 type notifyingConn struct {
 	mcp.Connection
 	session *backendSession
+	// atomicWrite is atomicPipeWrite's size for this system.
+	atomicWrite int
 }
 
 // Read returns the next message that is not a log message or progress,
@@ -312,6 +320,50 @@ func (c notifyingConn) Read(ctx context.Context) (jsonrpc.Message, error) {
 			return msg, nil
 		}
 	}
+}
+
+// frontCallKey is the context key of the [frontCall] that a request to a
+// shared backend is made for.
+type frontCallKey struct{}
+
+// Write sends msg. go-sdk calls it before the request's caller returns, and
+// not at all for a request made after the connection failed.
+func (c notifyingConn) Write(ctx context.Context, msg jsonrpc.Message) error {
+	err := c.Connection.Write(ctx, msg)
+	if err != nil && ctx.Err() == nil {
+		c.session.ended.Store(true)
+	}
+	// A cancellation is written on a goroutine of go-sdk's, with the
+	// request's context, and says nothing about the request.
+	if req, ok := msg.(*jsonrpc.Request); ok && req.IsCall() {
+		if f, ok := ctx.Value(frontCallKey{}).(*frontCall); ok && (err == nil || !unwritten(msg, c.atomicWrite)) {
+			f.sent.Store(true)
+		}
+	}
+	return err
+}
+
+// unwritten reports whether a failed write of msg to a program's input
+// certainly put none of it there. A write that succeeds proves nothing,
+// since the pipe holds what no one has read, and neither does a long one
+// that fails, since the program may have read the part that fitted: all of
+// the message but its newline, at worst, which is enough to act on.
+func unwritten(msg jsonrpc.Message, atomicWrite int) bool {
+	data, err := jsonrpc.EncodeMessage(msg)
+	return err == nil && len(data)+len("\n") <= atomicWrite
+}
+
+// atomicPipeWrite returns how many bytes a write to a pipe puts there all
+// together or not at all: PIPE_BUF, which POSIX requires to be at least 512
+// bytes. Windows promises nothing about a write that fails.
+func atomicPipeWrite(goos string) int {
+	switch goos {
+	case "windows":
+		return 0
+	case "linux":
+		return 4096
+	}
+	return 512
 }
 
 // forwardRaw forwards a log message or progress notification, and reports

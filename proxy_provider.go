@@ -108,7 +108,7 @@ func proxyList[T any](ctx context.Context, p *ProxyProvider, cache *listCache[T]
 	}
 	generation, _ := cache.begin()
 	var items []*T
-	err := p.do(ctx, func(b *backendSession, _ *frontCall) error {
+	err := p.do(ctx, func(ctx context.Context, b *backendSession, _ *frontCall) error {
 		cursor := ""
 		for range maxProxyListPages {
 			got, next, err := page(ctx, b.cs, cursor)
@@ -173,7 +173,7 @@ func (p *ProxyProvider) CallTool(ctx context.Context, req *mcp.CallToolRequest) 
 		RequestState:   state,
 	}
 	var res *mcp.CallToolResult
-	err = p.do(ctx, func(s *backendSession, f *frontCall) error {
+	err = p.do(ctx, func(ctx context.Context, s *backendSession, f *frontCall) error {
 		params.Meta = proxyMeta(ctx, f.token)
 		res, err = s.cs.CallTool(ctx, params)
 		return err
@@ -243,7 +243,7 @@ func (p *ProxyProvider) ReadResource(ctx context.Context, req *mcp.ReadResourceR
 		RequestState:   state,
 	}
 	var res *mcp.ReadResourceResult
-	err = p.do(ctx, func(s *backendSession, f *frontCall) error {
+	err = p.do(ctx, func(ctx context.Context, s *backendSession, f *frontCall) error {
 		params.Meta = proxyMeta(ctx, f.token)
 		res, err = s.cs.ReadResource(ctx, params)
 		return err
@@ -310,7 +310,7 @@ func (p *ProxyProvider) GetPrompt(ctx context.Context, req *mcp.GetPromptRequest
 		RequestState:   state,
 	}
 	var res *mcp.GetPromptResult
-	err = p.do(ctx, func(s *backendSession, f *frontCall) error {
+	err = p.do(ctx, func(ctx context.Context, s *backendSession, f *frontCall) error {
 		params.Meta = proxyMeta(ctx, f.token)
 		res, err = s.cs.GetPrompt(ctx, params)
 		return err

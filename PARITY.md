@@ -110,6 +110,12 @@ Chris decided (D-numbers are from the decisions record):
 - Shared stdio proxy: an untagged log message is forwarded only while exactly
   one request is in progress on the connection, and dropped otherwise, and
   after a request that ended with no answer until a later one is answered.
+- Shared stdio proxy, retries: a request is sent once more, to a new program,
+  only when the old one cannot have read it: go-sdk never began the write, or
+  the write failed and the message with its newline fits in PIPE_BUF, which
+  POSIX makes all or nothing. A write that succeeded, a failed longer one, any
+  failed one on Windows, and an operation with one request already written are
+  not sent again. The restart delay applies to the retry.
 - Secure defaults over Python (reported to Chris): OAuth server refuses
   `javascript:`, `data:`, `file:` redirect URIs; revocation accepts a missing
   `client_secret` for public clients; `VerifyToken` checks the resource; the

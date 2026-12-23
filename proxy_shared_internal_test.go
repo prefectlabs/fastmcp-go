@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -168,6 +169,7 @@ type program struct {
 	mu     sync.Mutex
 	starts int
 	conn   mcp.Connection
+	pipe   *programPipe
 }
 
 func (g *program) target() ProxyTarget {
@@ -202,7 +204,36 @@ func (t programTransport) Connect(ctx context.Context) (mcp.Connection, error) {
 	defer t.program.mu.Unlock()
 	t.program.starts++
 	t.program.conn = conn
-	return notifyingConn{Connection: conn, session: t.session}, nil
+	t.program.pipe = &programPipe{Connection: conn}
+	return notifyingConn{Connection: t.program.pipe, session: t.session, atomicWrite: 4096}, nil
+}
+
+// A programPipe is the proxy's end of a program's input. Once the program
+// has exited, a write to it fails, or when buffered is set succeeds and is
+// lost, until the reader sees that the output has ended.
+type programPipe struct {
+	mcp.Connection
+	exited   atomic.Bool
+	buffered atomic.Bool
+}
+
+func (c *programPipe) Write(ctx context.Context, msg jsonrpc.Message) error {
+	switch {
+	case !c.exited.Load():
+		return c.Connection.Write(ctx, msg)
+	case c.buffered.Load():
+		return c.Close()
+	}
+	return syscall.EPIPE
+}
+
+// exitUnseen ends the program without the proxy's reader seeing it yet, and
+// returns the pipe that is left.
+func (g *program) exitUnseen() *programPipe {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.pipe.exited.Store(true)
+	return g.pipe
 }
 
 // front returns a client of a proxy to g, which is shut down when the test
@@ -290,6 +321,180 @@ func TestARequestInProgressWhenTheProgramExitsIsNotSentAgain(t *testing.T) {
 			t.Fatalf("failed: %v after %d calls; then %v after %d starts", failed, calls.Load(), err, g.started())
 		}
 	})
+}
+
+// echoProgram is a program with a tool that returns its argument, and
+// counts its calls.
+func echoProgram() (*program, *atomic.Int32) {
+	backend := New("backend")
+	var calls atomic.Int32
+	AddTool(backend, "echo", func(_ context.Context, a struct {
+		Text string `json:"text"`
+	},
+	) (string, error) {
+		calls.Add(1)
+		return a.Text, nil
+	})
+	return &program{s: backend}, &calls
+}
+
+// The reader of a program's output may learn after a request is sent that
+// the program has exited. When the write fails, the program read none of
+// the request, so a new one gets it.
+func TestARequestThatNoProgramReadGoesToANewProgram(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		text     string
+		buffered bool
+		starts   int
+	}{
+		"refused by the pipe":                    {text: "hi", starts: 2},
+		"left in the pipe, or read":              {text: "hi", buffered: true, starts: 1},
+		"too long for a write of all or nothing": {text: strings.Repeat("a", 1<<20), starts: 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g, calls := echoProgram()
+			p := NewProxyProvider(g.target())
+			t.Cleanup(func() { _ = p.Stop(context.Background()) })
+			req := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: "echo", Arguments: []byte(`{"text":"first"}`)}}
+			if _, _, err := p.CallTool(t.Context(), req); err != nil {
+				t.Fatal(err)
+			}
+			g.exitUnseen().buffered.Store(tc.buffered)
+
+			req.Params.Arguments = []byte(`{"text":"` + tc.text + `"}`)
+			_, _, err := p.CallTool(t.Context(), req)
+
+			if retried := tc.starts == 2; (err == nil) != retried || g.started() != tc.starts || int(calls.Load()) != tc.starts {
+				t.Fatalf("got %v after %d starts and %d calls, want %d of each", err, g.started(), calls.Load(), tc.starts)
+			}
+		})
+	}
+}
+
+// echoAfter is a backendOp that calls the program's tool, after before.
+func echoAfter(before func()) backendOp {
+	return func(ctx context.Context, b *backendSession, _ *frontCall) error {
+		before()
+		_, err := b.cs.CallTool(ctx, &mcp.CallToolParams{Name: "echo", Arguments: map[string]any{"text": "hi"}})
+		return err
+	}
+}
+
+// The program may exit after a request has taken the connection and before
+// it sends anything. go-sdk then sends nothing.
+func TestARequestThatWasNeverSentIsRetriedOnce(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		g, calls := echoProgram()
+		p := NewProxyProvider(g.target())
+		exit := func() {
+			g.exit()
+			synctest.Wait()
+		}
+		begin := time.Now()
+		var got []string
+		record := func(err error) {
+			got = append(got, fmt.Sprintf("%v after %d starts and %d calls", err == nil, g.started(), calls.Load()))
+		}
+		record(p.do(t.Context(), echoAfter(func() {})))
+		record(p.do(t.Context(), echoAfter(sync.OnceFunc(exit))))
+		// The second program has exited too, and there is no third try.
+		record(p.do(t.Context(), echoAfter(exit)))
+		err := p.do(t.Context(), echoAfter(func() {}))
+		record(err)
+		want := []string{
+			"true after 1 starts and 1 calls",
+			"true after 2 starts and 2 calls",
+			"false after 3 starts and 2 calls",
+			"true after 4 starts and 3 calls",
+		}
+		if !slices.Equal(got, want) || time.Since(begin) != 0 {
+			t.Fatalf("got %q after %v, and %v", got, time.Since(begin), err)
+		}
+		_ = p.Stop(context.Background())
+	})
+}
+
+// Requests that hold the connection of a program that has exited share one
+// new start, whichever finds out first.
+func TestRequestsThatWereNeverSentShareARetry(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		g, calls := echoProgram()
+		p := NewProxyProvider(g.target())
+		if err := p.do(t.Context(), echoAfter(func() {})); err != nil {
+			t.Fatal(err)
+		}
+		// Both hold the first program's connection when it exits. The first
+		// to go on starts the new program while the second still waits.
+		goOn := []chan struct{}{make(chan struct{}), make(chan struct{})}
+		results := make(chan error, 2)
+		for _, wait := range goOn {
+			go func() { results <- p.do(t.Context(), echoAfter(func() { <-wait })) }()
+		}
+		synctest.Wait()
+		g.exit()
+		synctest.Wait()
+		for i, wait := range goOn {
+			close(wait)
+			if err := <-results; err != nil || g.started() != 2 || int(calls.Load()) != i+2 {
+				t.Fatalf("request %d: got %v after %d starts and %d calls", i, err, g.started(), calls.Load())
+			}
+		}
+		_ = p.Stop(context.Background())
+	})
+}
+
+// A retry waits for no start, and leaves the delay as it finds it.
+func TestARetryKeepsTheRestartDelay(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		g, calls := echoProgram()
+		p := NewProxyProvider(g.target())
+		p.failures = 1
+		exit := func() {
+			g.exit()
+			synctest.Wait()
+		}
+		err := p.do(t.Context(), echoAfter(exit))
+		if err == nil || !strings.Contains(err.Error(), "starts it again in 100ms") || g.started() != 1 || calls.Load() != 0 || p.failures != 2 {
+			t.Fatalf("got %v after %d starts, %d calls, and %d failures", err, g.started(), calls.Load(), p.failures)
+		}
+	})
+}
+
+// An operation of several requests is not run again once the program has
+// read one of them.
+func TestAnOperationTheProgramHasReadPartOfIsNotRunAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		g, calls := echoProgram()
+		p := NewProxyProvider(g.target())
+		call := echoAfter(func() {})
+		err := p.do(t.Context(), func(ctx context.Context, b *backendSession, f *frontCall) error {
+			if err := call(ctx, b, f); err != nil {
+				return err
+			}
+			g.exit()
+			synctest.Wait()
+			return call(ctx, b, f)
+		})
+		if err == nil || g.started() != 1 || calls.Load() != 1 {
+			t.Fatalf("got %v after %d starts and %d calls", err, g.started(), calls.Load())
+		}
+	})
+}
+
+func TestAtomicPipeWrite(t *testing.T) {
+	t.Parallel()
+	for goos, want := range map[string]int{"linux": 4096, "darwin": 512, "windows": 0} {
+		if got := atomicPipeWrite(goos); got != want {
+			t.Errorf("%s: got %d, want %d", goos, got, want)
+		}
+	}
 }
 
 // Shutdown stops a start that a request waits on when it begins, so the

@@ -34,6 +34,10 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
 
 ### Fixed
 
+- A request to a `ProxyCommand` program that exited before it could read the
+  request is sent once more, to a new start of the program, in place of
+  failing. One that the program may have read is still never sent again.
+
 - The first request after a `ProxyCommand` program exits while idle starts
   the program again and succeeds, in place of failing.
 

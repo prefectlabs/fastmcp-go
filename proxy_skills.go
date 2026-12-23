@@ -126,7 +126,7 @@ func (p *ProxyProvider) readSkills(ctx context.Context, previous []*proxiedSkill
 		known[s.entry.URI] = s
 	}
 	var found []*proxiedSkill
-	err := p.do(ctx, func(b *backendSession, _ *frontCall) error {
+	err := p.do(ctx, func(ctx context.Context, b *backendSession, _ *frontCall) error {
 		entries, err := listSkills(ctx, b.cs)
 		if err != nil {
 			return err

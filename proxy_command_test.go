@@ -1,6 +1,8 @@
 package fastmcp_test
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -12,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -25,10 +28,13 @@ import (
 // hangArg makes it a program that starts and never answers, and never
 // exits until it is killed. It first connects to the TCP address in
 // hangDialEnv, so a test learns that it runs and, when the connection
-// ends, that it has exited.
+// ends, that it has exited. deafenArg makes it a serveBackendArg that closes
+// its input when it reads a call of deafen, before it answers the call, and
+// exits a second later.
 const (
 	serveBackendArg = "fastmcp-proxy-backend"
 	hangArg         = "fastmcp-proxy-hang"
+	deafenArg       = "fastmcp-proxy-deafen"
 	hangDialEnv     = "FASTMCP_PROXY_HANG_DIAL"
 )
 
@@ -39,6 +45,29 @@ func init() {
 	switch os.Args[1] {
 	case serveBackendArg:
 		if err := commandBackend().Run(context.Background()); err != nil {
+			log.Fatal(err)
+		}
+		os.Exit(0)
+	case deafenArg:
+		in, lines := io.Pipe()
+		go func() {
+			for input := bufio.NewReader(os.Stdin); ; {
+				line, err := input.ReadBytes('\n')
+				deafen := bytes.Contains(line, []byte(`"deafen"`))
+				if deafen {
+					_ = os.Stdin.Close()
+				}
+				_, _ = lines.Write(line)
+				if deafen {
+					time.Sleep(time.Second)
+				}
+				if deafen || err != nil {
+					_ = lines.Close()
+					return
+				}
+			}
+		}()
+		if err := commandBackend().Run(context.Background(), fastmcp.WithIO(in, os.Stdout)); err != nil {
 			log.Fatal(err)
 		}
 		os.Exit(0)
@@ -62,6 +91,7 @@ func commandBackend() *fastmcp.Server {
 		os.Exit(0)
 		return "", nil
 	})
+	fastmcp.AddTool(s, "deafen", func(context.Context, proxyNone) (string, error) { return "deaf", nil })
 	fastmcp.AddTool(s, "env", func(context.Context, proxyNone) ([]string, error) {
 		var names []string
 		for _, kv := range os.Environ() {

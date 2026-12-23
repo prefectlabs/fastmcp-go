@@ -63,7 +63,13 @@ and every request shares that connection until the server shuts down.
 When the program exits, the next request starts it again, at once if the
 program had answered a request and was idle. A request in progress when it
 exits fails, and the proxy does not send it again, because the program may
-have acted on it. While the program keeps failing, the proxy waits longer
+have acted on it. The exception is a request that the program cannot have
+read, as when it exits just before the request is written: the proxy starts
+the program and sends that request once more. It is certain of that only
+when it had not begun to write the request, or when the write failed and the
+request was small enough for the pipe to take whole or not at all (4 KiB on
+Linux and 512 bytes on other Unix systems; Windows promises no size). While
+the program keeps failing, the proxy waits longer
 before each new start, from 100 milliseconds up to 30 seconds. A request
 that arrives during that wait fails at once with an error that says when
 the proxy starts the program again; it does not wait for the start. Call
@@ -238,6 +244,21 @@ Python FastMCP's proxy does; the notification names no component.
 A read goes to the backend when it lists a resource at the URI or a
 template that matches it. A template this package cannot parse, such as
 one with an RFC 6570 operator, matches every URI.
+
+## Arguments and results
+
+A proxied tool's arguments reach the backend as the client sent them. The
+proxy checks none against the tool's schema, fills in no default, and does
+not change a number, so a large integer and `1.0` arrive as they were
+written. The backend may accept more than its schema says, as Python FastMCP
+accepts `"5"` for an integer, and it is the one to refuse what it does not
+accept. Its result comes back unchecked too, even structured content that
+breaks the tool's output schema, as from Python FastMCP's proxy: the client
+that uses the result checks it.
+
+This holds in a namespace, on a mounted server, and under a
+[transform](transforms.md#changing-tools) that gives no argument a type and
+has no `Fn`. The server's own tools keep their checks.
 
 ## Errors
 

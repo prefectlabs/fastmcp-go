@@ -96,9 +96,13 @@ func closeWithin(ctx context.Context, b *backendSession) error {
 	}
 }
 
+// A backendOp makes one front request's requests to the backend, with a
+// context for them.
+type backendOp func(context.Context, *backendSession, *frontCall) error
+
 // do runs op on a connection to the backend for the front request in ctx:
 // a new one that op's end closes, or the shared one.
-func (p *ProxyProvider) do(ctx context.Context, op func(*backendSession, *frontCall) error) error {
+func (p *ProxyProvider) do(ctx context.Context, op backendOp) error {
 	if p.target.shared {
 		return p.doShared(ctx, op)
 	}
@@ -108,7 +112,7 @@ func (p *ProxyProvider) do(ctx context.Context, op func(*backendSession, *frontC
 	}
 	f := b.enter(ctx)
 	defer func() { b.leave(f, err) }()
-	err = op(b, f)
+	err = op(ctx, b, f)
 	// Close waits for the notifications that arrived before the response
 	// to reach their handlers, which forward them while f is still the
 	// connection's request. A failure to close does not change what the
@@ -117,27 +121,65 @@ func (p *ProxyProvider) do(ctx context.Context, op func(*backendSession, *frontC
 	return err
 }
 
-func (p *ProxyProvider) doShared(ctx context.Context, op func(*backendSession, *frontCall) error) error {
+// doShared runs op on the shared connection, and once more on a new
+// program's when the first had exited and read nothing of op. The program
+// may act on what it has read, so op is never run again after that, not
+// even for the last of several requests. sharedSession decides whether the
+// new program may start yet.
+func (p *ProxyProvider) doShared(ctx context.Context, op backendOp) error {
+	unread, err := p.attempt(ctx, op)
+	if unread && ctx.Err() == nil {
+		_, err = p.attempt(ctx, op)
+	}
+	return err
+}
+
+// attempt runs op on the shared connection, and reports whether it failed
+// because the program had exited before it read any of op's requests.
+func (p *ProxyProvider) attempt(ctx context.Context, op backendOp) (unread bool, err error) {
 	b, err := p.sharedSession(ctx, false)
 	if err != nil {
-		return err
+		return false, err
 	}
 	p.recordFront(ctx)
-	f := b.enter(ctx)
-	defer func() { b.leave(f, err) }()
-	err = op(b, f)
+	f, err := b.forward(ctx, op)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch {
 	case err == nil:
 		p.failures = 0
 		b.answered = true
+	case b.ended.Load() && !f.sent.Load():
+		p.dropEndedLocked(b)
+		return true, err
 	case errors.Is(err, mcp.ErrConnectionClosed) && p.session == b:
 		// The program ended; the next request starts it again.
 		p.session = nil
 		p.failedLocked()
 	}
-	return err
+	return false, err
+}
+
+// forward runs op on b as one of the front requests it is forwarding.
+func (b *backendSession) forward(ctx context.Context, op backendOp) (f *frontCall, err error) {
+	f = b.enter(ctx)
+	defer func() { b.leave(f, err) }()
+	return f, op(context.WithValue(ctx, frontCallKey{}, f), b, f)
+}
+
+// dropEndedLocked forgets b, whose program has exited, unless a request
+// already has. A program that answered and then exited while idle did not
+// fail, so it starts again at once. One that exited during a request, which
+// has yet to return and count that (attempt), or before it answered any,
+// did.
+func (p *ProxyProvider) dropEndedLocked(b *backendSession) {
+	if p.session != b {
+		return
+	}
+	p.session = nil
+	if b.busy() || !b.answered {
+		p.failedLocked()
+	}
 }
 
 // failedLocked counts a failed start or connection, and sets when the
@@ -172,14 +214,8 @@ func (p *ProxyProvider) sharedSession(ctx context.Context, keep bool) (*backendS
 			return b, nil
 		}
 		// Nothing has been sent for this request, so it can use a new
-		// program. A program that answered and then exited while idle did
-		// not fail, so it starts again at once. One that exited during a
-		// request, which has yet to return and count that (doShared), or
-		// before it answered any, did.
-		p.session = nil
-		if b.busy() || !b.answered {
-			p.failedLocked()
-		}
+		// program.
+		p.dropEndedLocked(b)
 	}
 	a := p.starting
 	if a == nil {
