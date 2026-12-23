@@ -98,6 +98,9 @@ Chris decided (D-numbers are from the decisions record):
 - Auth audience: Python's default (no `aud` check when unset), a warning once at
   construction, the spec MUST documented.  Introspection `active` counts only
   for JSON `true`; SSRF blocks `fec0::/10`; upstream 500 bodies do not leak.
+- Shared stdio proxy: an untagged log message is forwarded only while exactly
+  one request is in progress on the connection, and dropped otherwise, and
+  after a request that ended with no answer until a later one is answered.
 - Secure defaults over Python (reported to Chris): OAuth server refuses
   `javascript:`, `data:`, `file:` redirect URIs; revocation accepts a missing
   `client_secret` for public clients; `VerifyToken` checks the resource; the

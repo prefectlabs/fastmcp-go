@@ -12,6 +12,11 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
 
 ### Security
 
+- A `ProxyCommand` backend's log message is forwarded only while exactly one
+  request is in progress on its connection, and not after a request that ended
+  with no answer until a later one is answered, so overlapping and cancelled
+  requests no longer send one caller's messages to another.
+
 - Printing a `RequestSnapshot` redacts headers containing `subscription-key`,
   `functions-key`, or `dpop` and treats underscores as hyphens. Printing a
   `VerifiedToken` also redacts credentials in nested claims.
@@ -20,6 +25,9 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
   caller's transport, verified token, and headers eligible for forwarding.
 
 ### Fixed
+
+- The first request after a `ProxyCommand` program exits while idle starts
+  the program again and succeeds, in place of failing.
 
 - Skill discovery and file reads now walk deeply nested folders without
   growing the call stack at each level.

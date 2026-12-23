@@ -60,13 +60,15 @@ target := fastmcp.ProxyURL(backend.URL, fastmcp.WithBackendHTTPClient(backend.Cl
 `fastmcp.ProxyCommand` starts a program that speaks MCP on its standard
 input and output. The proxy starts it on the first request it forwards,
 and every request shares that connection until the server shuts down.
-When the program exits, the next request starts it again. While starts
-keep failing, the proxy waits longer before each new start, from 100
-milliseconds up to 30 seconds. A request that arrives during that wait
-fails at once with an error that says when the proxy starts the program
-again; it does not wait for the start. Call `Start` and `Shutdown`
-around a server you do not serve with `Run`, so the program stops with
-it:
+When the program exits, the next request starts it again, at once if the
+program had answered a request and was idle. A request in progress when it
+exits fails, and the proxy does not send it again, because the program may
+have acted on it. While the program keeps failing, the proxy waits longer
+before each new start, from 100 milliseconds up to 30 seconds. A request
+that arrives during that wait fails at once with an error that says when
+the proxy starts the program again; it does not wait for the start. Call
+`Start` and `Shutdown` around a server you do not serve with `Run`, so the
+program stops with it:
 
 ```go
 proxy := fastmcp.NewProxy("proxy", fastmcp.ProxyCommand(program, args))
@@ -180,7 +182,8 @@ roots), and no extension.
 When the client asks for progress, the proxy sends the backend a progress
 token of its own and matches the backend's progress to the request by it.
 The backend's log messages go to the client at the level that client
-asked for.
+asked for, except those a `ProxyCommand` connection cannot match to one
+request; see [Limits](#limits).
 
 When a backend tool, resource, or prompt asks for input, the request for
 input goes to the client, and the client's answers go back to the
@@ -305,9 +308,15 @@ runs in a detached request fails with a tool error that says so.
 ## Limits
 
 - Over a `ProxyCommand` connection, log messages carry no request, so the
-  proxy sends each one to the latest of the requests it is forwarding.
-  They reach the right client only when requests do not overlap. Progress
-  is matched by its token, so it always reaches the right client.
+  proxy forwards one only while it is forwarding exactly one request, and
+  drops it otherwise, so that one client does not get another's. After a
+  request that ended with no answer, such as a cancelled one, it drops them
+  until the program answers a later request. A program that goes on logging
+  for a request it has answered, or for a cancelled one after answering a
+  later request, can still reach another client. Progress is matched by its
+  token, so it always reaches the right client. A `ProxyURL` or
+  `ProxyTransport` connection serves one request, and forwards all of its
+  log messages.
 - A `ProxyCommand` backend sees every client as one connection, and
   go-sdk's client caches the results the backend marks cacheable for
   that connection.

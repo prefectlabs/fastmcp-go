@@ -25,17 +25,31 @@ const proxyClientName = "fastmcp-go-proxy"
 // A backendSession is one connection from a proxy to its backend, and the
 // front requests it is forwarding now.
 //
-// A log message from the backend names no request, so it goes to the
-// latest front request. A connection made for one front request has only
-// that one, so its messages always reach the right client. Progress names
-// the token the proxy sent, so it goes to the request that token belongs
-// to on any connection.
+// A log message from the backend names no request, so it is forwarded only
+// while the connection has exactly one front request, and dropped while it
+// has more or the backend may still be working on one that ended with no
+// answer, because it could then reach another caller's client. A
+// connection made for one front request has only that one, so it forwards
+// every message. Progress names the token the proxy sent, so it goes to
+// the request that token belongs to on any connection.
 type backendSession struct {
 	cs     *mcp.ClientSession
 	tokens atomic.Int64
+	// ended is set once a shared connection's reader has failed, as it
+	// does when the program exits, after which no request can use it.
+	ended atomic.Bool
+	// answered is set once a request on a shared connection has succeeded.
+	// ProxyProvider.mu guards it.
+	answered bool
 
 	mu     sync.Mutex
 	fronts []*frontCall
+	// begun counts the front requests that have entered.
+	begun uint64
+	// unanswered is the value of begun when a front request last left with
+	// no answer from the backend, or 0 once one that began later has had
+	// an answer.
+	unanswered uint64
 	// kill ends the connection at once, such as by killing its program;
 	// killed records that it was asked to, in case it was asked before
 	// the transport set kill.
@@ -49,6 +63,9 @@ type frontCall struct {
 	// token is the progress token the proxy sent the backend for this
 	// request, or "" when the client asked for no progress.
 	token string
+	// number is how many front requests had entered the session before
+	// this one.
+	number uint64
 }
 
 // connectBackend connects to target for the front request in ctx.
@@ -132,25 +149,52 @@ func (b *backendSession) enter(ctx context.Context) *frontCall {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	f.number = b.begun
+	b.begun++
 	b.fronts = append(b.fronts, f)
 	return f
 }
 
-// leave forgets f, so nothing more is sent to its client.
-func (b *backendSession) leave(f *frontCall) {
+// leave forgets f, whose request ended with err, so nothing more is sent to
+// its client.
+//
+// The backend may still be working on a request that ended with no answer,
+// such as a cancelled one, and log for it. The answer to a request that
+// began later is the sign that the backend has moved on.
+func (b *backendSession) leave(f *frontCall, err error) {
+	_, refused := errors.AsType[*jsonrpc.Error](err)
+	answered := err == nil || refused
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.fronts = slices.DeleteFunc(b.fronts, func(g *frontCall) bool { return g == f })
+	switch {
+	case !answered:
+		b.unanswered = b.begun
+	case f.number >= b.unanswered:
+		b.unanswered = 0
+	}
 }
 
-// latest returns the front request that started last, or nil.
-func (b *backendSession) latest() *frontCall {
+// only returns the front request that a message naming none is for, or nil
+// when it could be another's: when there is not exactly one, or the backend
+// may still be working on one that left unanswered. A request that needs
+// the connection for its own sake, with no client to send messages to,
+// would have to enter too, so that the backend's messages about it are not
+// taken for another's.
+func (b *backendSession) only() *frontCall {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if len(b.fronts) == 0 {
+	if len(b.fronts) != 1 || b.unanswered != 0 {
 		return nil
 	}
-	return b.fronts[len(b.fronts)-1]
+	return b.fronts[0]
+}
+
+// busy reports whether a front request is using the connection.
+func (b *backendSession) busy() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.fronts) > 0
 }
 
 // withToken returns the front request whose progress token is token.
@@ -173,10 +217,11 @@ func (b *backendSession) progressed(_ context.Context, req *mcp.ProgressNotifica
 	b.forwardProgress(req.Params)
 }
 
-// forwardLog sends a backend's log message to the latest front request's
-// client as the backend sent it, at the level that client asked for.
+// forwardLog sends a backend's log message to the client of the only front
+// request as the backend sent it, at the level that client asked for, and
+// drops it when it could be another request's.
 func (b *backendSession) forwardLog(params *mcp.LoggingMessageParams) { //nolint:staticcheck // SA1019: see connectBackend
-	f := b.latest()
+	f := b.only()
 	if f == nil {
 		return
 	}
@@ -245,8 +290,9 @@ func (b *backendSession) forwardProgress(params *mcp.ProgressNotificationParams)
 // closes between requests, so notifyingConn reads log messages and
 // progress below go-sdk and forwards each before the reader takes the
 // next message: one sent before a response is forwarded before the call
-// returns. go-sdk's connection for a command keeps no session state, so
-// wrapping it loses nothing.
+// returns. It also marks the session ended when reading fails, which is the
+// first the proxy learns of a program that exited. go-sdk's connection for
+// a command keeps no session state, so wrapping it loses nothing.
 type notifyingConn struct {
 	mcp.Connection
 	session *backendSession
@@ -258,6 +304,7 @@ func (c notifyingConn) Read(ctx context.Context) (jsonrpc.Message, error) {
 	for {
 		msg, err := c.Connection.Read(ctx)
 		if err != nil {
+			c.session.ended.Store(true)
 			return nil, err
 		}
 		req, ok := msg.(*jsonrpc.Request)

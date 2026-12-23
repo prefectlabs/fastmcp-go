@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -76,6 +77,19 @@ func commandBackend() *fastmcp.Server {
 		// MkdirTemp adds random digits to the pattern.
 		return strings.TrimRight(name, "0123456789"), err
 	})
+	// meet logs once two calls of it are in progress, and returns once both
+	// have logged.
+	var met, logged sync.WaitGroup
+	met.Add(2)
+	logged.Add(2)
+	fastmcp.AddTool(s, "meet", func(ctx context.Context, a cityArg) (string, error) {
+		met.Done()
+		met.Wait()
+		fastmcp.Logger(ctx).Info("secret of " + a.City)
+		logged.Done()
+		logged.Wait()
+		return a.City, nil
+	})
 	fastmcp.AddTool(s, "region", func(context.Context, proxyNone) (string, error) { return os.Getenv("REGION"), nil })
 	// A change announced before the proxy listens reaches no one, so grow
 	// waits for the proxy's listen.
@@ -124,6 +138,41 @@ func TestACommandProxyForwardsProgressAndLogsInOrder(t *testing.T) {
 	}
 	if got := len(rec.Progress()) + len(rec.Logs()); got != 9 {
 		t.Fatalf("got %d notifications, want 9", got)
+	}
+}
+
+func TestACommandProxySendsNoClientTheLogsOfAnother(t *testing.T) {
+	t.Parallel()
+	proxy := commandProxy(t)
+	cities := []string{"Oslo", "Lima"}
+	clients, recs := make([]*client.Client, len(cities)), make([]*fastmcptest.Recorder, len(cities))
+	for i := range cities {
+		recs[i] = fastmcptest.NewRecorder()
+		clients[i] = fastmcptest.Connect(t, proxy, recs[i].Options()...)
+	}
+
+	var calls sync.WaitGroup
+	for i, city := range cities {
+		calls.Go(func() {
+			if _, err := clients[i].CallTool(t.Context(), "meet", cityArg{City: city}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	calls.Wait()
+
+	for i, city := range cities {
+		// Each client gets what its next call logs after anything that the
+		// overlapping calls sent it.
+		if _, err := clients[i].CallTool(t.Context(), "work", nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := recs[i].Wait(t.Context(), 3); err != nil {
+			t.Fatal(err)
+		}
+		if logs := recs[i].Logs(); len(logs) != 1 || logs[0].Logger != "worker" {
+			t.Errorf("%s got %d log messages: %+v", city, len(logs), logs)
+		}
 	}
 }
 

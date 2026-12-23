@@ -19,10 +19,11 @@ import (
 // ProxyCommand returns the target of a backend program that speaks MCP on
 // its standard input and output, started as name with args. The proxy
 // starts it on the first request it forwards, and every request shares
-// that connection until the server shuts down; when the program exits,
-// the next request starts it again, after a delay that grows while it
-// keeps failing. Its standard error goes to this process's standard
-// error.
+// that connection until the server shuts down. When the program exits, the
+// next request starts it again: at once when it had answered and was idle,
+// and after a delay that grows while it keeps failing. A request in
+// progress when it exits fails, and is not sent again. Its standard error
+// goes to this process's standard error.
 //
 // The program gets only the environment variables Python's MCP SDK
 // passes, those a program needs to find its tools and its user, and those
@@ -39,10 +40,12 @@ import (
 // down closes the program's input and waits for it to exit, and kills it
 // when the shutdown's context ends first.
 //
-// The backend's log messages carry no request, so the proxy sends each
-// one to the latest of the requests it is forwarding. They reach the
-// right client only when requests do not overlap. Progress is matched by
-// its token, so it always reaches the right client.
+// The backend's log messages carry no request, so the proxy forwards one
+// only while it is forwarding exactly one request, to that request's
+// client. It drops them while requests overlap, and after a request that
+// ended with no answer, such as a cancelled one, until the program answers
+// a later request, because it cannot tell whose they are. Progress is
+// matched by its token, so it always reaches the right client.
 func ProxyCommand(name string, args []string, opts ...ProxyCommandOption) ProxyTarget {
 	cfg := commandConfig{startTimeout: defaultCommandStartTimeout}
 	for _, o := range opts {

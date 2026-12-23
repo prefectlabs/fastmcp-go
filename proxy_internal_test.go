@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -142,10 +143,10 @@ func TestLogTextReadsWhatABackendLogs(t *testing.T) {
 }
 
 // detachedFront returns a detached request context whose log records go
-// to buf at levels from lowest up.
-func detachedFront(buf *bytes.Buffer, lowest slog.Level, progress *[]string) context.Context {
+// to buf at levels from info up.
+func detachedFront(buf *bytes.Buffer, progress *[]string) context.Context {
 	return Detach(context.Background(), RequestSnapshot{Meta: map[string]any{"progressToken": "p"}}, RequestSink{
-		Log: slog.NewTextHandler(buf, &slog.HandlerOptions{Level: lowest}),
+		Log: slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelInfo}),
 		Progress: func(_ context.Context, _, _ float64, message string) {
 			*progress = append(*progress, message)
 		},
@@ -157,13 +158,57 @@ func TestABackendSessionForwardsToADetachedRequest(t *testing.T) {
 	var buf bytes.Buffer
 	var progress []string
 	b := &backendSession{}
-	f := b.enter(detachedFront(&buf, slog.LevelInfo, &progress))
+	f := b.enter(detachedFront(&buf, &progress))
 	b.forwardRaw("notifications/message", []byte(`{"level":"debug","data":"hidden"}`))
 	b.forwardRaw("notifications/message", []byte(`{"level":"warning","data":"shown"}`))
 	b.forwardRaw("notifications/progress", []byte(`{"progressToken":"`+f.token+`","progress":1,"message":"half"}`))
 	b.forwardRaw("notifications/progress", []byte(`{"progressToken":"another","progress":2,"message":"lost"}`))
 	if !strings.Contains(buf.String(), "shown") || strings.Contains(buf.String(), "hidden") || !reflect.DeepEqual(progress, []string{"half"}) {
 		t.Fatalf("logged %q, progress %q", buf.String(), progress)
+	}
+}
+
+// A log message names no request, so while two are in progress it could be
+// either's, and neither client gets it.
+func TestABackendSessionDropsALogMessageItCannotAttribute(t *testing.T) {
+	t.Parallel()
+	var alice, bob bytes.Buffer
+	var progress []string
+	b := &backendSession{}
+	b.enter(detachedFront(&alice, &progress))
+	b.forwardRaw("notifications/message", []byte(`{"level":"info","data":"alone"}`))
+	second := b.enter(detachedFront(&bob, &progress))
+	b.forwardRaw("notifications/message", []byte(`{"level":"info","data":"overlapping"}`))
+	b.leave(second, nil)
+	b.forwardRaw("notifications/message", []byte(`{"level":"info","data":"again"}`))
+
+	got := alice.String()
+	if !strings.Contains(got, "alone") || strings.Contains(got, "overlapping") || !strings.Contains(got, "again") || bob.Len() != 0 {
+		t.Fatalf("the first request logged %q and the second %q", got, bob.String())
+	}
+}
+
+// A backend may go on working for a request that ended with no answer, such
+// as a cancelled one, so its messages could be that request's until it
+// answers a request that began later.
+func TestABackendSessionDropsLogMessagesAfterAnUnansweredRequest(t *testing.T) {
+	t.Parallel()
+	var earlier, later, last bytes.Buffer
+	var progress []string
+	logMessage := []byte(`{"level":"info","data":"whose?"}`)
+	b := &backendSession{}
+	first := b.enter(detachedFront(&earlier, &progress))
+	b.leave(b.enter(t.Context()), context.Canceled)
+	b.forwardRaw("notifications/message", logMessage)
+	b.leave(first, nil)
+	second := b.enter(detachedFront(&later, &progress))
+	b.forwardRaw("notifications/message", logMessage)
+	b.leave(second, &jsonrpc.Error{Message: "no such tool"})
+	b.enter(detachedFront(&last, &progress))
+	b.forwardRaw("notifications/message", logMessage)
+
+	if earlier.Len() != 0 || later.Len() != 0 || !strings.Contains(last.String(), "whose?") {
+		t.Fatalf("got %q, %q, and %q, want only the last to log", earlier.String(), later.String(), last.String())
 	}
 }
 

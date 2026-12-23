@@ -160,6 +160,138 @@ func TestARequestDuringTheRestartDelayFailsAtOnce(t *testing.T) {
 	})
 }
 
+// program is a shared target that reaches s as a program does, over a
+// connection that exit ends from the program's side.
+type program struct {
+	s *Server
+
+	mu     sync.Mutex
+	starts int
+	conn   mcp.Connection
+}
+
+func (g *program) target() ProxyTarget {
+	return ProxyTarget{shared: true, open: func(_ context.Context, b *backendSession) mcp.Transport {
+		return programTransport{program: g, session: b}
+	}}
+}
+
+func (g *program) exit() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_ = g.conn.Close()
+}
+
+func (g *program) started() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.starts
+}
+
+type programTransport struct {
+	program *program
+	session *backendSession
+}
+
+func (t programTransport) Connect(ctx context.Context) (mcp.Connection, error) {
+	conn, err := t.program.s.InMemory().Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t.program.mu.Lock()
+	defer t.program.mu.Unlock()
+	t.program.starts++
+	t.program.conn = conn
+	return notifyingConn{Connection: conn, session: t.session}, nil
+}
+
+// front returns a client of a proxy to g, which is shut down when the test
+// ends.
+func (g *program) front(t *testing.T) *mcp.ClientSession {
+	t.Helper()
+	front := New("front")
+	front.AddProvider(NewProxyProvider(g.target()))
+	if err := front.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = front.Shutdown(context.Background()) })
+	return connectInternal(t, front, nil)
+}
+
+func TestARequestStartsAProgramThatExitedWhileIdle(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		backend := New("backend")
+		AddTool(backend, "ping", func(context.Context, struct{}) (string, error) { return "pong", nil })
+		g := &program{s: backend}
+		cs := g.front(t)
+		begin := time.Now()
+		var got []string
+		for range 5 {
+			res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "ping"})
+			got = append(got, fmt.Sprintf("%v %v", err, err == nil && !res.IsError))
+			g.exit()
+			synctest.Wait()
+		}
+		if want := slices.Repeat([]string{"<nil> true"}, 5); !slices.Equal(got, want) || g.started() != 5 || time.Since(begin) != 0 {
+			t.Fatalf("got %q after %d starts and %v", got, g.started(), time.Since(begin))
+		}
+	})
+}
+
+// A program that starts and exits without answering a request keeps
+// failing, so its restarts are delayed.
+func TestAProgramThatExitsUnusedIsStartedAgainWithADelay(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		g := &program{s: New("backend", WithInstructions("hello"))}
+		p := NewProxyProvider(g.target())
+		var got []string
+		for _, wait := range []time.Duration{0, 0, 0, 100 * time.Millisecond, 0} {
+			time.Sleep(wait)
+			got = append(got, fmt.Sprintf("%d %q", g.started(), p.instructions(t.Context())))
+			g.exit()
+			synctest.Wait()
+		}
+		want := []string{`0 "hello"`, `1 "hello"`, `2 ""`, `2 "hello"`, `3 ""`}
+		if !slices.Equal(got, want) {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+}
+
+// A request in progress when the program exits may have reached it, so it
+// fails and is not sent again, and the one that comes meanwhile starts the
+// program.
+func TestARequestInProgressWhenTheProgramExitsIsNotSentAgain(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		backend := New("backend")
+		var calls atomic.Int32
+		AddTool(backend, "wait", func(ctx context.Context, _ struct{}) (string, error) {
+			calls.Add(1)
+			<-ctx.Done()
+			return "", ctx.Err()
+		})
+		g := &program{s: backend}
+		cs := g.front(t)
+		called := make(chan bool)
+		go func() {
+			res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "wait"})
+			called <- err != nil || res.IsError
+		}()
+		synctest.Wait()
+
+		g.exit()
+		failed := <-called
+		tools, err := cs.ListTools(t.Context(), nil)
+
+		if !failed || calls.Load() != 1 || err != nil || len(tools.Tools) != 1 || g.started() != 2 {
+			t.Fatalf("failed: %v after %d calls; then %v after %d starts", failed, calls.Load(), err, g.started())
+		}
+	})
+}
+
 // Shutdown stops a start that a request waits on when it begins, so the
 // request returns and Shutdown need not wait out its deadline.
 func TestShutdownDoesNotWaitForAProgramThatNeverStarts(t *testing.T) {

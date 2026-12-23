@@ -20,7 +20,8 @@ type shared struct {
 	// arrives during shutdown does not start a program nothing will stop.
 	stopped bool
 	// failures counts the starts and connections that failed since a
-	// request last succeeded, and sets the delay before the next start.
+	// request last succeeded, and sets the delay before the next start. A
+	// program that exits while idle, after answering, has not failed.
 	failures int
 	// retryAt is when the next start may begin; until then requests that
 	// need the connection fail at once.
@@ -106,7 +107,7 @@ func (p *ProxyProvider) do(ctx context.Context, op func(*backendSession, *frontC
 		return err
 	}
 	f := b.enter(ctx)
-	defer b.leave(f)
+	defer func() { b.leave(f, err) }()
 	err = op(b, f)
 	// Close waits for the notifications that arrived before the response
 	// to reach their handlers, which forward them while f is still the
@@ -123,13 +124,14 @@ func (p *ProxyProvider) doShared(ctx context.Context, op func(*backendSession, *
 	}
 	p.recordFront(ctx)
 	f := b.enter(ctx)
-	defer b.leave(f)
+	defer func() { b.leave(f, err) }()
 	err = op(b, f)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch {
 	case err == nil:
 		p.failures = 0
+		b.answered = true
 	case errors.Is(err, mcp.ErrConnectionClosed) && p.session == b:
 		// The program ended; the next request starts it again.
 		p.session = nil
@@ -146,11 +148,12 @@ func (p *ProxyProvider) failedLocked() {
 }
 
 // sharedSession returns the shared connection, starting it when there is
-// none. Requests that need it while it starts wait for the same start,
-// each until its own context ends or its server starts to shut down; the
-// lock is not held while the program starts, so a program that never
-// answers blocks no one else. A start that a request with keep began, or
-// waited for, runs on when that request gives up.
+// none or when its program has exited. Requests that need it while it
+// starts wait for the same start, each until its own context ends or its
+// server starts to shut down; the lock is not held while the program
+// starts, so a program that never answers blocks no one else. A start that
+// a request with keep began, or waited for, runs on when that request
+// gives up.
 //
 // During the delay after failed starts, a request fails at once instead
 // of waiting for the next start, so a program that cannot start makes
@@ -164,8 +167,19 @@ func (p *ProxyProvider) sharedSession(ctx context.Context, keep bool) (*backendS
 		return nil, errProxyStopped
 	}
 	if b := p.session; b != nil {
-		p.mu.Unlock()
-		return b, nil
+		if !b.ended.Load() {
+			p.mu.Unlock()
+			return b, nil
+		}
+		// Nothing has been sent for this request, so it can use a new
+		// program. A program that answered and then exited while idle did
+		// not fail, so it starts again at once. One that exited during a
+		// request, which has yet to return and count that (doShared), or
+		// before it answered any, did.
+		p.session = nil
+		if b.busy() || !b.answered {
+			p.failedLocked()
+		}
 	}
 	a := p.starting
 	if a == nil {
