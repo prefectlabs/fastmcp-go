@@ -44,6 +44,9 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
   config gives an argument a type or has an `Fn`. `Tool.Proxied` tells a
   transform of your own that a tool is a proxied one.
 
+- `Run` closes a keep-alive connection that has been idle for 620 seconds. It
+  kept them open without limit.
+
 - The first request after a `ProxyCommand` program exits while idle starts
   the program again and succeeds, in place of failing.
 

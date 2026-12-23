@@ -564,6 +564,15 @@ the program's `http.Server` when that has a `ReadTimeout`. The limit needs a
 HTTP/1 and HTTP/2; middleware that wraps the writer keeps it by having an
 `Unwrap` method.
 
+### Idle connections
+
+`Run` closes a keep-alive connection that has been idle for 620 seconds. A
+load balancer expects a server to keep an idle connection longer than it does
+itself, which can be ten minutes; otherwise the server may close one just as
+the load balancer sends a request on it. A program that serves
+`Server.Handler` sets the `IdleTimeout` of its own `http.Server`, which has
+none by default.
+
 ### Shutting down
 
 When the context ends, `Run` stops accepting requests, ends each open

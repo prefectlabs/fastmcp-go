@@ -119,6 +119,8 @@ Chris decided (D-numbers are from the decisions record):
 - Proxied tools: arguments and results pass through unchecked, as in Python.
   Python's transformed tool also fills the parent schema's defaults; Go adds
   only the config's own under a proxied tool.
+- Idle connections: `Run` closes one after 620 seconds, past the ten minutes
+  of load balancers. Uvicorn, under Python, closes them after 5.
 - Secure defaults over Python (reported to Chris): OAuth server refuses
   `javascript:`, `data:`, `file:` redirect URIs; revocation accepts a missing
   `client_secret` for public clients; `VerifyToken` checks the resource; the

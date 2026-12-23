@@ -244,6 +244,12 @@ func (s *Server) runHTTP(ctx context.Context, cfg runConfig, path string) error 
 		// slow client cannot hold a connection open forever. The handler
 		// bounds the body.
 		ReadHeaderTimeout: 10 * time.Second,
+		// Closes a keep-alive connection that a client has left idle, so
+		// that none is held forever. Load balancers expect a server to keep
+		// an idle connection longer than they do, or it may close one just
+		// as a request arrives on it, and theirs is up to ten minutes. The
+		// 20 seconds more leave no race at ten.
+		IdleTimeout: 620 * time.Second,
 		// Each request's context carries stopping, which ends its
 		// subscriptions/listen, if it is one, when shutdown starts.
 		BaseContext: func(net.Listener) context.Context {
