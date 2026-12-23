@@ -107,6 +107,14 @@ Chris decided (D-numbers are from the decisions record):
 - Request bodies: the `oauth` routes read at most 64 KiB (Python 4 MiB, and no
   limit at the token route), and a body must arrive within 30 seconds
   (`RequestBodyTimeout`; Python has no limit), or gets 408.
+- Client ID metadata documents: a client ID over 2048 bytes names no client;
+  the cache drops the least recently used document (Python the first stored); a
+  fetch past a limit waits up to 5 seconds; a stale document is served for an
+  hour while its host is down, does not resolve, or takes over 2 seconds; with
+  none, the endpoints answer 503 `temporarily_unavailable` (Python
+  `invalid_client`). Warnings are at most 10 a minute, 256 bytes a value.
+- Stored authorization records: registration metadata at most 16 KiB,
+  `code_challenge` 128 bytes, `resource` 2048 bytes, and each scope once.
 - Shared stdio proxy: an untagged log message is forwarded only while exactly
   one request is in progress on the connection, and dropped otherwise, and
   after a request that ended with no answer until a later one is answered.

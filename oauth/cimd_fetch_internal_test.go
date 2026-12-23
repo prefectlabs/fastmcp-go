@@ -100,7 +100,10 @@ func (h *docHost) send(ctx context.Context, rawURL string, header http.Header, s
 		return nil, fmt.Errorf("%w: %w", ssrf.ErrFetch, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if !slices.Contains(statuses, resp.StatusCode) {
+	switch {
+	case resp.StatusCode >= http.StatusInternalServerError:
+		return nil, fmt.Errorf("%w: %w: HTTP %d", ssrf.ErrFetch, ssrf.ErrUnavailable, resp.StatusCode)
+	case !slices.Contains(statuses, resp.StatusCode):
 		return nil, fmt.Errorf("%w: HTTP %d", ssrf.ErrFetch, resp.StatusCode)
 	}
 	body, err := io.ReadAll(resp.Body)
@@ -364,7 +367,7 @@ func TestCIMDFetchDropsTheCachedDocumentOnANoStore304(t *testing.T) {
 	}
 }
 
-func TestCIMDFetchEvictsTheDocumentStoredFirst(t *testing.T) {
+func TestCIMDFetchEvictsTheLeastRecentlyUsedDocument(t *testing.T) {
 	t.Parallel()
 	clock := newTestClock()
 	docs := map[string]string{}
@@ -380,12 +383,12 @@ func TestCIMDFetchEvictsTheDocumentStoredFirst(t *testing.T) {
 	})
 	f := host.fetcher(clock)
 	f.maxEntries = 2
-	// Replacing a cached document keeps its place, so c evicts a, which
-	// was stored first, and b stays.
+	// Fetching a again and using c each keep it, so c evicts b, and then b
+	// evicts a.
 	steps := []struct {
 		path     string
 		requests int
-	}{{"/a.json", 1}, {"/b.json", 2}, {"/a.json", 3}, {"/c.json", 4}, {"/b.json", 4}, {"/a.json", 5}}
+	}{{"/a.json", 1}, {"/b.json", 2}, {"/a.json", 3}, {"/c.json", 4}, {"/a.json", 5}, {"/c.json", 5}, {"/b.json", 6}, {"/c.json", 6}, {"/a.json", 7}}
 	for _, s := range steps {
 		if _, err := f.Fetch(t.Context(), "https://client.example.com"+s.path); err != nil {
 			t.Fatal(err)

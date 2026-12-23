@@ -262,6 +262,16 @@ func (d *CIMDDocument) clone() *CIMDDocument {
 	return &c
 }
 
+// maxClientIDLength caps a client ID, in bytes. Anyone can send one, and
+// for a document URL the server keeps it while it fetches the document and
+// after, so a longer one is refused before anything stores or logs it.
+// Python FastMCP has no cap.
+const maxClientIDLength = 2048
+
+// errClientIDTooLong is the error for a document URL over
+// maxClientIDLength, which it does not quote.
+var errClientIDTooLong = fmt.Errorf("%w: the client ID is longer than %d bytes", ErrInvalidCIMD, maxClientIDLength)
+
 // IsCIMDClientID reports whether a client ID is a client ID metadata
 // document URL: https, with a host and a path other than "/", as Python
 // FastMCP's CIMDFetcher.is_cimd_client_id requires. Unlike Python, it also
@@ -270,8 +280,11 @@ func (d *CIMDDocument) clone() *CIMDDocument {
 // username lets https://trusted.example.com@evil.example.com/ name one
 // host and fetch from another. It also refuses a backslash, which a
 // browser reads as a slash, and whitespace and control characters, which
-// no URL contains.
+// no URL contains, and a URL over 2048 bytes.
 func IsCIMDClientID(clientID string) bool {
+	if len(clientID) > maxClientIDLength {
+		return false
+	}
 	u, err := parsePyURL(clientID)
 	if err != nil || u.scheme != "https" || u.netloc == "" || u.path == "" || u.path == "/" {
 		return false

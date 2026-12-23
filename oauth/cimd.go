@@ -3,6 +3,7 @@ package oauth
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/prefectlabs/fastmcp-go/auth"
+	"github.com/prefectlabs/fastmcp-go/auth/ssrf"
 	"github.com/prefectlabs/fastmcp-go/store"
 )
 
@@ -31,8 +33,9 @@ type CIMDOptions struct {
 	// Now returns the current time, for assertion lifetimes and replay
 	// protection. Nil means time.Now.
 	Now func() time.Time
-	// Logger receives a warning for each document that cannot be
-	// fetched. Nil means slog.Default().
+	// Logger receives a warning for a document that cannot be fetched,
+	// at most 10 a minute, since anyone can cause one. Nil means
+	// slog.Default().
 	Logger *slog.Logger
 	// ReplayStore, when not nil, keeps the jtis of accepted assertions,
 	// so that servers sharing it refuse an assertion any of them
@@ -56,7 +59,7 @@ type CIMDManager struct {
 	patterns     []string
 	fetcher      *CIMDFetcher
 	now          func() time.Time
-	logger       *slog.Logger
+	warnings     *limitedWarnings
 
 	replay *replayCache
 
@@ -86,14 +89,15 @@ func NewCIMDManager(opts CIMDOptions) *CIMDManager {
 	if fetcher == nil {
 		fetcher = &CIMDFetcher{Now: opts.Now}
 	}
+	warnings := newLimitedWarnings(cmp.Or(opts.Logger, slog.Default()), now)
 	return &CIMDManager{
 		defaultScope: opts.DefaultScope,
 		validScopes:  slices.Clone(opts.ValidScopes),
 		patterns:     slices.Clone(opts.AllowedRedirectPatterns),
 		fetcher:      fetcher,
 		now:          now,
-		logger:       cmp.Or(opts.Logger, slog.Default()),
-		replay:       newReplayCache(opts.ReplayStore, cmp.Or(opts.Logger, slog.Default())),
+		warnings:     warnings,
+		replay:       newReplayCache(opts.ReplayStore, warnings),
 		verifiers:    map[string]*auth.JWTVerifier{},
 	}
 }
@@ -119,12 +123,21 @@ func (m *CIMDManager) RestrictScope(scope string) string {
 	return strings.Join(kept, " ")
 }
 
+// ErrCIMDUnavailable is the error of [CIMDManager.GetClient] for a client
+// whose document cannot be fetched now: its host cannot be reached, takes
+// too long, or answers 429 or a 5xx status, or this server is fetching too
+// many. It says nothing about the client, so the token, revocation, and
+// authorization endpoints answer it with 503 and a Retry-After header.
+var ErrCIMDUnavailable = errors.New("oauth: the client ID metadata document cannot be fetched now")
+
 // GetClient fetches the document at clientID and returns a client built
 // from it, with the document in Client.CIMD and a RedirectPolicy that
 // requires a redirect URI to match both the document's redirect_uris and
 // AllowedRedirectPatterns. It returns nil and no error when clientID is
-// not a document URL or the document cannot be fetched or is not valid,
-// which it logs, as Python returns None. Unlike Python, it also returns
+// not a document URL, or the document is missing, not valid, or at an
+// address that may not be fetched, which it logs, as Python returns None.
+// When the document cannot be fetched now, but may be later, its error
+// wraps [ErrCIMDUnavailable], where Python returns None. Unlike Python, it also returns
 // nil for a document whose grant or response types dynamic client
 // registration would refuse: one without the authorization_code grant or
 // the code response type, or with the JWT bearer grant. It returns ctx's
@@ -140,13 +153,16 @@ func (m *CIMDManager) GetClient(ctx context.Context, clientID string) (*Client, 
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		m.logger.Warn("CIMD fetch failed", "client_id", clientID, "error", err)
+		m.warnings.warn("CIMD fetch failed", "client_id", shortened(clientID), "error", shortened(err.Error()))
+		if errors.Is(err, errCIMDBusy) || errors.Is(err, ssrf.ErrUnavailable) {
+			return nil, ErrCIMDUnavailable
+		}
 		return nil, nil
 	}
 	// The document's author chose its grant types, as a client that
 	// registers itself does, so it gets no more than registration allows.
 	if problem := grantProblem(doc.GrantTypes, doc.ResponseTypes); problem != "" {
-		m.logger.Warn("CIMD document refused", "client_id", clientID, "reason", problem)
+		m.warnings.warn("CIMD document refused", "client_id", shortened(clientID), "reason", problem)
 		return nil, nil
 	}
 	scope := m.defaultScope

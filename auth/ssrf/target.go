@@ -107,9 +107,10 @@ func (f *Fetcher) lookup(ctx context.Context, host string) ([]netip.Addr, error)
 	found, err := resolve(ctx, host)
 	if err != nil {
 		return nil, &ssrfError{
-			kind:  ErrUnsafeURL,
-			msg:   fmt.Sprintf("DNS resolution failed for %s: %v", host, err),
-			cause: err,
+			kind:        ErrUnsafeURL,
+			msg:         fmt.Sprintf("DNS resolution failed for %s: %v", host, err),
+			cause:       err,
+			unavailable: true,
 		}
 	}
 	var addrs []netip.Addr
@@ -124,7 +125,7 @@ func (f *Fetcher) lookup(ctx context.Context, host string) ([]netip.Addr, error)
 		}
 	}
 	if addrs == nil {
-		return nil, unsafeURL("DNS resolution returned no addresses for " + host)
+		return nil, &ssrfError{kind: ErrUnsafeURL, msg: "DNS resolution returned no addresses for " + host, unavailable: true}
 	}
 	return addrs, nil
 }

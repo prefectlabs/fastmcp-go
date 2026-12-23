@@ -29,7 +29,7 @@ with its own answer, in `departures` in `oauth/http_vectors_test.go`.
 - Registration, when `ClientRegistration.Enabled` is set, needs no
   credentials (open RFC 7591 registration, as in Python). `ValidScopes`
   limits the scopes a client may register.
-- **Departs from Python:** registration reads at most 64 KiB, and drops
+- **Departs from Python:** registration refuses metadata over 16 KiB, and drops
   `jwks` and `jwks_uri`, which the server never reads because registration
   refuses `private_key_jwt`. Python stores what it is given, so an open
   endpoint would keep megabytes per request with no expiry. Clients are
@@ -136,21 +136,30 @@ with its own answer, in `departures` in `oauth/http_vectors_test.go`.
   `context.WithoutCancel` with its own 30-second deadline, so a client
   that disconnects cannot fail it for the others. No lock is held during
   a network call. The cache keeps at most 1000 documents and follows
-  `Cache-Control`, `Expires`, `ETag`, and `Last-Modified`. When it is full
-  it drops the document stored first, as Python does, so a new document
-  is always cached, however long the others asked to be kept
-  (`TestAFullCacheOfLongLivedDocumentsTakesANewOne`). The cost: documents
-  an attacker publishes can push others out, which are then fetched again.
+  `Cache-Control`, `Expires`, `ETag`, and `Last-Modified`; an `ETag` or
+  `Last-Modified` over 1024 bytes is not kept. When it is full it drops
+  the document used least recently, so a new document is always cached,
+  however long the others asked to be kept
+  (`TestAFullCacheOfLongLivedDocumentsTakesANewOne`), and one in use stays
+  (`TestADocumentInUseIsNotEvicted`). Python drops the one stored first.
+  The cost: documents an attacker publishes can push out one used less
+  often than they are, which is then fetched again.
+- **Departs from Python:** a client ID over 2048 bytes names no client,
+  and is refused before anything stores or logs it. What the server keeps
+  for a stranger is bounded in size as well as in number: a remembered
+  failure keeps 256 bytes of its error, and a remembered assertion only
+  the hashes of its client and `jti`
+  (`cimd_memory_internal_test.go` measures each).
 - **Departs from Python:** fetches are limited. Anyone can name a
   document on a host that answers slowly, and the fetch outlives the
   request that started it, so without limits requests that hang up at
   once would pile up connections and goroutines
   (`TestCIMDFetchesAreCapped`).
   - At most 256 fetches of documents that are not cached, and of key
-    sets, run at once.
-    Refreshes of cached documents may use 64 more slots, so slow fetches
-    of new documents cannot starve them
-    (`TestACachedDocumentsRefreshHasReservedSlots`).
+    sets, run at once. Refreshes of cached documents have 64 slots of
+    their own, and 4 for each domain, so fetches of new documents cannot
+    starve them (`TestACachedDocumentsRefreshHasReservedSlots`,
+    `TestARefreshDoesNotWaitForStrangers`).
   - At most 4 fetches run to one registrable domain, found with the
     Public Suffix List (`golang.org/x/net/publicsuffix`), so many
     hostnames under one domain share a limit: holding 256 slots takes 64
@@ -164,22 +173,37 @@ with its own answer, in `departures` in `oauth/http_vectors_test.go`.
     so the limit is 16 domains' worth: a few slow domains on that
     address leave room for the others, and holding it takes 16 domains
     (`TestHoldingASharedAddressTakesManyDomains`).
-  - A request past a limit resolves to no client without fetching. A
+  - A fetch past a limit waits up to 5 seconds for a slot, so a stranger
+    who asks for other documents on a client's domain delays its fetch
+    and does not refuse it (`TestAFetchWaitsForASlotOnItsDomain`). A
     failed fetch is remembered for 10 seconds, for up to 1000 URLs, and a
     request for that URL in that time fails without fetching; a refusal
     by a limit is not remembered.
   - A cached document that has expired is still served, for up to an
     hour past its expiry, when its refresh is refused by a limit or fails
-    to reach the host or gets an error status, unless its response said
-    `no-cache` or `must-revalidate`. A refresh that gets an invalid
-    document, or a URL that is no longer safe to fetch, is not covered
-    by the old document. A client that deletes its document can still
-    authorize for up to that hour.
+    to resolve or reach the host or gets an error status, unless its
+    response said `no-cache`. A request waits 2 seconds for the refresh
+    before it uses the old document. A refresh that gets an invalid
+    document, or finds the host at an address that is not safe to fetch
+    from, is not covered by the old document and removes it. A client
+    that deletes its document can still authorize for up to that hour.
   - What is left: an attacker with enough domains can still hold every
-    slot for new documents, so a client whose document is not cached is
-    refused while the attack lasts.
-- A fetch failure resolves to no client and is logged; the client sees an
-  unknown client. Fetched text never reaches a response.
+    slot for new documents, so a client whose document is not cached gets
+    503 while the attack lasts.
+- **Departs from Python:** a client whose document cannot be fetched now
+  (`ErrCIMDUnavailable`: no slot, no answer, 429, or a 5xx status) gets 503
+  with `Retry-After` from the token, revocation, and authorization
+  endpoints. `invalid_client` would say that the client is unknown, on
+  which it may discard its tokens and register again. RFC 6749 section
+  5.2 defines no token error for an outage, so the body borrows
+  `temporarily_unavailable` from section 4.1.2.1, and the status and
+  `Retry-After` carry the meaning for a client that does not know it
+  there. `/authorize` does not redirect, since it cannot check the
+  redirect URI without the document.
+- Any other fetch failure resolves to no client; the client sees an
+  unknown client. Fetched text never reaches a response. Failures are
+  logged at most 10 times a minute, since anyone can cause them, with at
+  most 256 bytes of the URL and of the error.
 - A document client's redirect URI must match the document's
   `redirect_uris` and, when set, `CIMDOptions.AllowedRedirectPatterns`.
 

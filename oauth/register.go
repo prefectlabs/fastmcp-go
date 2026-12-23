@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"sort"
@@ -27,13 +28,17 @@ func registrationError(w http.ResponseWriter, description string) {
 // may ask for.
 var authMethods = []string{"none", "client_secret_post", "client_secret_basic", "private_key_jwt"}
 
+// maxRegistrationSize caps a registration, in bytes, since each one is
+// stored. Real ones are a few hundred bytes.
+const maxRegistrationSize = 16 << 10
+
 // register serves RFC 7591 dynamic client registration as the MCP SDK's
 // RegistrationHandler does: it checks the metadata, issues a client ID and,
 // unless the client asks for none, a secret, and stores the client.
 //
 // Unlike the SDK, it drops jwks and jwks_uri, which it never reads, since
 // anyone may register and each client is kept, so a client cannot make it
-// keep a large key set.
+// keep a large key set, and it refuses metadata over maxRegistrationSize.
 //
 // Also unlike the SDK, each redirect URI must suit the client's
 // application_type, by [RedirectAllowedForApplicationType], as the MCP
@@ -44,6 +49,10 @@ func (p *Provider) register(w http.ResponseWriter, r *http.Request) {
 	body, err := readBody(r)
 	if err != nil {
 		p.bodyFailed(w, r, err)
+		return
+	}
+	if len(body) > maxRegistrationSize {
+		registrationError(w, fmt.Sprintf("The client metadata must be at most %d bytes", maxRegistrationSize))
 		return
 	}
 	client, description := parseClientMetadata(body)

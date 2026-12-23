@@ -223,7 +223,13 @@ func (p *Provider) acceptsResource(resource string) bool {
 // the served URL it names, or, when it names none and the provider serves
 // exactly one, that one. It returns false for a resource the provider
 // does not serve.
+//
+// The resource is stored as the request wrote it, so one over
+// maxResourceLength is not served, though its canonical form may be short.
 func (p *Provider) targetResource(resource string) (string, bool) {
+	if len(resource) > maxResourceLength {
+		return "", false
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if resource == "" {
@@ -237,6 +243,9 @@ func (p *Provider) targetResource(resource string) (string, bool) {
 	_, ok := p.resources[canonicalResource(resource)]
 	return resource, ok
 }
+
+// maxResourceLength caps a resource parameter, in bytes.
+const maxResourceLength = 2048
 
 // canonicalResource returns a resource URL in the form the MCP
 // specification calls canonical, for comparison: normalized as a browser
@@ -345,7 +354,12 @@ func (p *Provider) WellKnownRoutes(mcpPath string) []fastmcp.AuthRoute {
 // with none of them set a document gets no scope: Python's OAuthProxy
 // gives its CIMD manager its valid scopes or else its required scopes, so
 // that a document cannot widen what the server allows.
+//
+// A client ID over maxClientIDLength names no client.
 func (p *Provider) client(ctx context.Context, clientID string) (*Client, error) {
+	if len(clientID) > maxClientIDLength {
+		return nil, nil
+	}
 	if p.opts.CIMD == nil || !IsCIMDClientID(clientID) {
 		return p.backend.GetClient(ctx, clientID)
 	}

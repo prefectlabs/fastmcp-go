@@ -171,7 +171,7 @@ func newAssertionValidator(config IdentityAssertion, issuer string, s store.Stor
 	for _, trusted := range config.TrustedIssuers {
 		v.issuers[trusted] = &assertionIssuer{}
 	}
-	v.jtis = newReplayCache(nil, logger)
+	v.jtis = newReplayCache(nil, newLimitedWarnings(logger, now))
 	v.jtis.store, v.jtis.hasStore = store.NewCollection[float64](s, collectionIDJAG), true
 	return v
 }

@@ -84,3 +84,39 @@ func TestProxyAppliesItsPatternsToDocumentClients(t *testing.T) {
 		})
 	}
 }
+
+// TestAnOutageOfADocumentsHostKeepsTheTransaction has the document's host go
+// down while the user signs in. The consent page still shows, with the
+// client's ID as its name, and the callback asks the user to try again, with
+// the transaction kept.
+func TestAnOutageOfADocumentsHostKeepsTheTransaction(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		consent ConsentMode
+		target  string
+		want    int
+	}{
+		"consent page": {ConsentRequired, "/consent?txn_id=txn", http.StatusOK},
+		"callback":     {ConsentExternal, "/auth/callback?state=txn&code=idp-code", http.StatusServiceUnavailable},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			host := newDocHost(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+			p := newInternalProxy(t, refreshing(nil), func(o *ProxyOptions) {
+				o.Consent = c.consent
+				o.CIMD = NewCIMDManager(CIMDOptions{Fetcher: host.fetcher(newTestClock()), Logger: discardLogger()})
+			})
+			txn := ProxyTransaction{TxnID: "txn", ClientID: testDocURL, ClientRedirectURI: "http://localhost:3000/cb", Scopes: []string{}}
+			if err := p.transactions.Put(t.Context(), "txn", txn, time.Minute); err != nil {
+				t.Fatal(err)
+			}
+			rec := httptest.NewRecorder()
+			serveProxyRoutes(p.Routes("/mcp")).ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, c.target, nil))
+			_, kept, err := p.transactions.Get(t.Context(), "txn")
+			if rec.Code != c.want || !kept || err != nil {
+				t.Errorf("got %d %.300s; transaction kept %v, %v", rec.Code, rec.Body.String(), kept, err)
+			}
+		})
+	}
+}

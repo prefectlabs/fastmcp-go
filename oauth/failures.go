@@ -11,9 +11,23 @@ import (
 	"strings"
 )
 
+// retryUnavailable is the Retry-After of an answer to
+// ErrCIMDUnavailable, in seconds: cimdFailureLifetime.
+const retryUnavailable = "10"
+
 // internalError answers as Starlette does for an exception a handler does
-// not catch, without its text, which it logs with logFailure.
+// not catch, without its text, which it logs with logFailure. A client
+// whose document cannot be fetched now, which the CIMD manager has logged,
+// is no fault of this server's, and gets 503.
 func (p *Provider) internalError(w http.ResponseWriter, r *http.Request, err error, secrets []string) {
+	if errors.Is(err, ErrCIMDUnavailable) {
+		w.Header().Set("Retry-After", retryUnavailable)
+		tokenResponse(w, http.StatusServiceUnavailable, tokenErrorBody{
+			Error:       "temporarily_unavailable",
+			Description: "The client ID metadata document cannot be fetched now",
+		})
+		return
+	}
 	p.logFailure(r, err, secrets)
 	plainText(w, http.StatusInternalServerError, "Internal Server Error")
 }

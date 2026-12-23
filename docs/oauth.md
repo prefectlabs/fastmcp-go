@@ -295,14 +295,28 @@ so with none of the three set a document client gets no scope, as in
 Python. A client ID URL with a username, a password, a fragment, or a `.`
 or `..` path segment is not a document URL.
 
-At most 256 new documents and `jwks_uri` key sets are fetched at once,
-plus 64 refreshes of cached documents; at most 4 from one registrable
-domain, such as `example.com` or `example.co.uk`; and at most 64
-connections are open to one address. A request past a limit gets an
-unknown client. A URL whose fetch failed is not fetched again for 10
-seconds. A cached document that has expired is still used, for up to an
-hour, while it cannot be refreshed because of a limit or because its host
-is down.
+At most 256 new documents and `jwks_uri` key sets are fetched at once, and
+at most 4 of them from one registrable domain, such as `example.com` or
+`example.co.uk`. Refreshes of cached documents have limits of their own,
+64 and 4, and at most 64 connections are open to one address. A fetch past
+a limit waits up to 5 seconds for another to end. A URL whose fetch failed
+is not fetched again for 10 seconds. The cache keeps 1,000 documents and
+drops the one used least recently.
+
+A cached document that has expired is still used, for up to an hour, while
+it cannot be refreshed because of a limit or because its host is down or
+its name does not resolve. A request waits at most 2 seconds for the
+refresh, which goes on behind it. When there is no such document to use,
+the token, revocation, and authorization endpoints answer 503 with
+`Retry-After: 10` and the error `temporarily_unavailable`, so that a
+client does not take the outage for the loss of its sign-in. A missing or
+invalid document, or one at an address that may not be fetched, still
+makes the client unknown, and a document found invalid or at such an
+address leaves the cache.
+
+A client ID over 2048 bytes names no client. The warnings about documents
+and assertions are logged at most 10 times a minute each, with the number
+left out before, and quote at most 256 bytes of what the client sent.
 
 Each assertion's `jti` is remembered until the assertion expires, so it is
 accepted once. Servers behind a load balancer share the record when
@@ -787,10 +801,11 @@ compared with the scheme and host lowercase and without a trailing slash.
   where Python refuses every client.
 - These depart from Python to close security gaps; [the design
   note](design/oauth.md) says why for each:
-  - Registration refuses unsafe redirect URIs, reads at most 64 KiB, and
-    does not keep `jwks` or `jwks_uri`.
-  - A `redirect_uri` or redirect URI pattern longer than 2048 bytes is
-    refused.
+  - Registration refuses unsafe redirect URIs and metadata over 16 KiB,
+    and does not keep `jwks` or `jwks_uri`.
+  - A `redirect_uri`, redirect URI pattern, client ID, or `resource`
+    longer than 2048 bytes is refused, and a `code_challenge` longer than
+    128.
   - Revocation does not require a `client_secret` field from a public
     client.
   - Tokens are bound to the server's `resource`: `/authorize` refuses
@@ -804,7 +819,10 @@ compared with the scheme and host lowercase and without a trailing slash.
     expired access token is presented.
   - Client ID metadata documents follow the registration rules and
     `ValidScopes`, client ID URLs follow the CIMD draft's rules, and
-    fetches are capped.
+    fetches are capped. The cache drops the document used least recently,
+    where Python drops the one stored first.
+  - A client whose document cannot be fetched now gets 503 with
+    `temporarily_unavailable`, where Python answers `invalid_client`.
   - An error from a `RedirectPolicy` that is not an
     `*InvalidRedirectURIError` answers 500 without its text.
 - The proxy:

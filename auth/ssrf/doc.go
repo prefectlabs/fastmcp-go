@@ -19,5 +19,6 @@
 // protection then depends on what the proxy refuses.
 //
 // Every error wraps [ErrUnsafeURL] when the URL or its addresses were
-// refused, or [ErrFetch] when an allowed fetch failed.
+// refused, or [ErrFetch] when an allowed fetch failed. An error that may not
+// last, such as a name that does not resolve, wraps [ErrUnavailable] too.
 package ssrf

@@ -83,7 +83,7 @@ func TestHoldingASharedAddressTakesManyDomains(t *testing.T) {
 }
 
 // A full cache of documents that ask to be kept for a year still takes a
-// new document, in place of the one stored first, so documents an attacker
+// new document, in place of the one used least recently, so documents an attacker
 // publishes cannot keep another client's out of the cache.
 func TestAFullCacheOfLongLivedDocumentsTakesANewOne(t *testing.T) {
 	t.Parallel()

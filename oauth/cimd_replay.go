@@ -3,8 +3,8 @@ package oauth
 import (
 	"container/heap"
 	"context"
+	"crypto/sha256"
 	"fmt"
-	"log/slog"
 	"sync"
 	"time"
 
@@ -38,23 +38,29 @@ type replayCache struct {
 	store             store.Collection[float64]
 	hasStore          bool
 	max, maxPerClient int
-	logger            *slog.Logger
+	warnings          *limitedWarnings
 
 	mu        sync.Mutex
 	until     map[replayKey]float64
-	perClient map[string]int
+	perClient map[[sha256.Size]byte]int
 	expiries  expiryHeap
 }
 
-type replayKey struct{ client, jti string }
+// A replayKey is the hashes of a client ID and a jti, since a client
+// chooses how long both are.
+type replayKey struct{ client, jti [sha256.Size]byte }
 
-func newReplayCache(s store.Store, logger *slog.Logger) *replayCache {
+func newReplayKey(clientID, jti string) replayKey {
+	return replayKey{sha256.Sum256([]byte(clientID)), sha256.Sum256([]byte(jti))}
+}
+
+func newReplayCache(s store.Store, warnings *limitedWarnings) *replayCache {
 	c := &replayCache{
 		max:          cimdMaxJTIs,
 		maxPerClient: cimdMaxJTIsPerClient,
-		logger:       logger,
+		warnings:     warnings,
 		until:        map[replayKey]float64{},
-		perClient:    map[string]int{},
+		perClient:    map[[sha256.Size]byte]int{},
 	}
 	if s != nil {
 		c.store, c.hasStore = store.NewCollection[float64](s, "oauth-cimd-jtis"), true
@@ -69,24 +75,24 @@ func (c *replayCache) remember(ctx context.Context, clientID, jti string, until,
 	if c.hasStore {
 		return c.rememberInStore(ctx, clientID, jti, until, now)
 	}
-	key := replayKey{clientID, jti}
+	key := newReplayKey(clientID, jti)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.forgetExpiredLocked(now)
 	if _, seen := c.until[key]; seen {
 		return refuseAssertion("Assertion replay detected: jti %s already used", jti)
 	}
-	if c.perClient[clientID] >= c.maxPerClient {
-		c.logger.Warn("JTI cache full for a client, possible attack", "client_id", clientID, "max", c.maxPerClient)
+	if c.perClient[key.client] >= c.maxPerClient {
+		c.warnings.warn("JTI cache full for a client, possible attack", "client_id", shortened(clientID), "max", c.maxPerClient)
 		return refuseAssertion("Server overloaded, please retry")
 	}
 	if len(c.until) >= c.max {
-		c.logger.Warn("JTI cache at max capacity, possible attack; forgetting the assertion that expires first", "max", c.max)
+		c.warnings.warn("JTI cache at max capacity, possible attack; forgetting the assertion that expires first", "max", c.max)
 		first, _ := heap.Pop(&c.expiries).(expiry)
 		c.forgetLocked(first.key)
 	}
 	c.until[key] = until
-	c.perClient[clientID]++
+	c.perClient[key.client]++
 	heap.Push(&c.expiries, expiry{until, key})
 	return nil
 }

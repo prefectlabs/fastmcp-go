@@ -309,3 +309,24 @@ func TestFetchReportsTheLastConnectionError(t *testing.T) {
 		t.Errorf("Fetch error = %v, want a connection error wrapping ErrFetch", err)
 	}
 }
+
+// A failure that may not last says so, and a refusal of the address or an
+// answer about the document does not.
+func TestFetchTellsAnOutageFromAnAnswer(t *testing.T) {
+	t.Parallel()
+	for status, want := range map[int]bool{404: false, 410: false, 302: false, 429: true, 500: true, 503: true} {
+		f, base := relaxed(tlsServer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
+		_, err := f.Fetch(t.Context(), base+"/doc")
+		if !errors.Is(err, ErrFetch) || errors.Is(err, ErrUnavailable) != want {
+			t.Errorf("HTTP %d: %v, want unavailable %v", status, err, want)
+		}
+	}
+	resolves := func(addrs ...netip.Addr) *Fetcher {
+		return &Fetcher{getenv: env(nil), resolve: func(context.Context, string) ([]netip.Addr, error) { return addrs, nil }}
+	}
+	_, none := resolves().Fetch(t.Context(), "https://example.com/doc")
+	_, blocked := resolves(netip.MustParseAddr("10.0.0.1")).Fetch(t.Context(), "https://example.com/doc")
+	if !errors.Is(none, ErrUnavailable) || errors.Is(blocked, ErrUnavailable) {
+		t.Errorf("no address: %v; a blocked address: %v", none, blocked)
+	}
+}

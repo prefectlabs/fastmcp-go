@@ -118,6 +118,19 @@ func ExampleErrFetch() {
 	// Overall timeout exceeded: https://1.1.1.1/jwks.json
 }
 
+func ExampleErrUnavailable() {
+	// The .invalid domain never resolves. A real name may do so later,
+	// where a blocked address stays refused.
+	var f ssrf.Fetcher
+	for _, u := range []string{"https://client.invalid/jwks.json", "https://127.0.0.1/jwks.json"} {
+		_, err := f.Fetch(context.Background(), u)
+		fmt.Println(errors.Is(err, ssrf.ErrUnsafeURL), errors.Is(err, ssrf.ErrUnavailable))
+	}
+	// Output:
+	// true true
+	// true false
+}
+
 func ExampleResponse() {
 	// freshness reports what a conditional fetch's response means for a
 	// cached copy.

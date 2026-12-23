@@ -98,7 +98,8 @@ func (f *Fetcher) Fetch(ctx context.Context, rawURL string) ([]byte, error) {
 // FetchResponse sends a GET to rawURL with the headers in header and returns
 // the response if its status is one of statuses, or 200 when statuses is
 // empty. A Host header in header is ignored: the request goes to the URL's
-// host. Every error wraps ErrUnsafeURL or ErrFetch.
+// host. Every error wraps ErrUnsafeURL or ErrFetch, and one that may not last
+// wraps ErrUnavailable too.
 func (f *Fetcher) FetchResponse(ctx context.Context, rawURL string, header http.Header, statuses ...int) (*Response, error) {
 	if len(statuses) == 0 {
 		statuses = []int{http.StatusOK}
@@ -111,7 +112,7 @@ func (f *Fetcher) FetchResponse(ctx context.Context, rawURL string, header http.
 		// context, not its own failure.
 		cause := context.Cause(ctx)
 		if errors.Is(cause, errOverallTimeout) {
-			return nil, fetchFailed("Overall timeout exceeded: "+rawURL, nil)
+			return nil, unavailable("Overall timeout exceeded: "+rawURL, nil)
 		}
 		return nil, fetchFailed(fmt.Sprintf("Error fetching %s: %v", rawURL, cause), cause)
 	}
@@ -157,9 +158,9 @@ func (f *Fetcher) fetch(ctx context.Context, rawURL string, header http.Header, 
 		lastErr = err
 	}
 	if ne, ok := errors.AsType[net.Error](lastErr); ok && ne.Timeout() {
-		return nil, fetchFailed("Timeout fetching "+rawURL, lastErr)
+		return nil, unavailable("Timeout fetching "+rawURL, lastErr)
 	}
-	return nil, fetchFailed(fmt.Sprintf("Error fetching %s: %v", rawURL, lastErr), lastErr)
+	return nil, unavailable(fmt.Sprintf("Error fetching %s: %v", rawURL, lastErr), lastErr)
 }
 
 // transports returns one transport per connection attempt: one per checked
@@ -205,7 +206,11 @@ func (f *Fetcher) attempt(tr *http.Transport, req *http.Request, rawURL string, 
 	defer func() { _ = resp.Body.Close() }()
 
 	if !slices.Contains(statuses, resp.StatusCode) {
-		return nil, fetchFailed(fmt.Sprintf("HTTP %d fetching %s", resp.StatusCode, rawURL), nil)
+		msg := fmt.Sprintf("HTTP %d fetching %s", resp.StatusCode, rawURL)
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError {
+			return nil, unavailable(msg, nil)
+		}
+		return nil, fetchFailed(msg, nil)
 	}
 	limit := f.maxSize()
 	if resp.ContentLength > limit {

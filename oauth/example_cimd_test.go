@@ -128,12 +128,20 @@ func ExampleCIMDManager_RestrictScope() {
 }
 
 func ExampleCIMDManager_GetClient() {
-	// A document that cannot be fetched resolves to no client; the
-	// failure is logged, not returned.
+	// A document at an address that may not be fetched resolves to no
+	// client; the refusal is logged, not returned.
 	m := oauth.NewCIMDManager(oauth.CIMDOptions{Logger: slog.New(slog.DiscardHandler)})
 	client, err := m.GetClient(context.Background(), "https://127.0.0.1/oauth/client.json")
 	fmt.Println(client, err)
 	// Output: <nil> <nil>
+}
+
+func ExampleErrCIMDUnavailable() {
+	// The .invalid domain never resolves, as when DNS is down.
+	m := oauth.NewCIMDManager(oauth.CIMDOptions{Logger: slog.New(slog.DiscardHandler)})
+	client, err := m.GetClient(context.Background(), "https://client.invalid/oauth/client.json")
+	fmt.Println(client, errors.Is(err, oauth.ErrCIMDUnavailable))
+	// Output: <nil> true
 }
 
 func ExampleCIMDManager_ValidatePrivateKeyJWT() {

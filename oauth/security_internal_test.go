@@ -83,7 +83,7 @@ func TestOneClientCannotFillTheReplayCacheForAnother(t *testing.T) {
 	t.Parallel()
 	clock := newTestClock()
 	m, victim, idp := jwksManager(t, clock)
-	m.replay.maxPerClient, m.replay.max, m.replay.logger = 3, 100, discardLogger()
+	m.replay.maxPerClient, m.replay.max, m.replay.warnings.logger = 3, 100, discardLogger()
 	attacker := clientWithKeys("https://attacker.example.com/cimd.json", idp)
 	for i := range 3 {
 		if err := m.ValidatePrivateKeyJWT(t.Context(), assertionFor(idp, clock, attacker.ClientID, "a"+strconv.Itoa(i), 300), attacker, testAudience); err != nil {
@@ -101,7 +101,7 @@ func TestAFullReplayCacheForgetsTheAssertionThatExpiresFirst(t *testing.T) {
 	t.Parallel()
 	clock := newTestClock()
 	m, _, idp := jwksManager(t, clock)
-	m.replay.maxPerClient, m.replay.max, m.replay.logger = 10, 3, discardLogger()
+	m.replay.maxPerClient, m.replay.max, m.replay.warnings.logger = 10, 3, discardLogger()
 	short := clientWithKeys("https://short.example.com/cimd.json", idp)
 	long := clientWithKeys("https://long.example.com/cimd.json", idp)
 	steps := []struct {
@@ -133,7 +133,7 @@ func TestReplicasShareReplayStateThroughTheStore(t *testing.T) {
 	shared := store.NewMemory()
 	first, client, idp := jwksManager(t, clock)
 	second, _, _ := jwksManager(t, clock)
-	first.replay, second.replay = newReplayCache(shared, discardLogger()), newReplayCache(shared, discardLogger())
+	first.replay, second.replay = newReplayCache(shared, newLimitedWarnings(discardLogger(), time.Now)), newReplayCache(shared, newLimitedWarnings(discardLogger(), time.Now))
 	assertion := idpAssertion(idp, clock, "once")
 	errs := []error{
 		first.ValidatePrivateKeyJWT(t.Context(), assertion, client, testAudience),
@@ -177,7 +177,7 @@ func TestAReplayStoreFailureIsNotAnAssertionRefusal(t *testing.T) {
 	for _, s := range []brokenStore{{getWorks: false}, {getWorks: true}} {
 		clock := newTestClock()
 		m, client, idp := jwksManager(t, clock)
-		m.replay = newReplayCache(s, discardLogger())
+		m.replay = newReplayCache(s, newLimitedWarnings(discardLogger(), time.Now))
 		err := m.ValidatePrivateKeyJWT(t.Context(), idpAssertion(idp, clock, "j"), client, testAudience)
 		var refusal *ClientAssertionError
 		if !errors.Is(err, errBrokenStore) || errors.As(err, &refusal) {
@@ -271,7 +271,7 @@ func TestCIMDFetchesAreCapped(t *testing.T) {
 	}
 }
 
-func TestABusyFetcherResolvesNoClient(t *testing.T) {
+func TestABusyFetcherMakesAClientUnavailable(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		host := &slowHost{release: make(chan struct{})}
@@ -283,7 +283,7 @@ func TestABusyFetcherResolvesNoClient(t *testing.T) {
 		client, err := m.GetClient(t.Context(), "https://slow.example.com/another")
 		close(host.release)
 		synctest.Wait()
-		if client != nil || err != nil || host.calls.Load() != cimdMaxDomainFetches {
+		if client != nil || !errors.Is(err, ErrCIMDUnavailable) || host.calls.Load() != cimdMaxDomainFetches {
 			t.Errorf("GetClient = %v, %v after %d fetches", client, err, host.calls.Load())
 		}
 	})
@@ -941,21 +941,20 @@ func TestACachedDocumentsRefreshHasReservedSlots(t *testing.T) {
 
 func TestAStaleDocumentIsServedWhenItsDomainIsBusy(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		clock := newTestClock()
-		host := newFakeHost()
-		host.serveDoc(documentFor(testDocURL))
-		f := &CIMDFetcher{Now: clock.Now, send: host.send}
-		_, _ = f.Fetch(t.Context(), testDocURL)
-		clock.Advance(61 * time.Second)
-		startSlowFetches(f, cimdMaxDomainFetches, func(i int) string { return "https://slow.example.com/" + strconv.Itoa(i) })
-		doc, err := f.Fetch(t.Context(), testDocURL)
-		close(host.release)
-		synctest.Wait()
-		if err != nil || doc == nil || doc.ClientID != testDocURL || host.docHits() != 1 {
-			t.Errorf("Fetch = %v, %v after %d fetches", doc, err, host.docHits())
-		}
-	})
+	clock := newTestClock()
+	host := newFakeHost()
+	host.serveDoc(documentFor(testDocURL))
+	f := &CIMDFetcher{Now: clock.Now, send: host.send}
+	_, _ = f.Fetch(t.Context(), testDocURL)
+	clock.Advance(61 * time.Second)
+	// Other cached documents on the domain are being refreshed.
+	for range cimdMaxDomainFetches {
+		f.refreshes.take("example.com")
+	}
+	doc, err := f.Fetch(t.Context(), testDocURL)
+	if err != nil || doc == nil || doc.ClientID != testDocURL || host.docHits() != 1 {
+		t.Errorf("Fetch = %v, %v after %d fetches", doc, err, host.docHits())
+	}
 }
 
 func TestAStaleDocumentIsServedWhenItsRefreshFails(t *testing.T) {

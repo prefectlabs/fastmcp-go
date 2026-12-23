@@ -3,6 +3,7 @@ package oauth
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -77,6 +78,9 @@ func (p *Provider) authorizeSDK(w http.ResponseWriter, r *http.Request, params f
 	if !hasChallenge {
 		errs.add("code_challenge", msgRequired)
 	}
+	if len(challenge) > maxCodeChallengeLength {
+		errs.add("code_challenge", fmt.Sprintf("String should have at most %d characters", maxCodeChallengeLength))
+	}
 	if method, ok := params.get("code_challenge_method"); ok && method != "S256" {
 		errs.add("code_challenge_method", literalMessage("S256"))
 	}
@@ -113,6 +117,9 @@ func (p *Provider) authorizeSDK(w http.ResponseWriter, r *http.Request, params f
 		req.failWith(w, err)
 		return
 	}
+	// A scope repeated is stored once, so that a request stores no more
+	// than its client may have.
+	scopes = distinct(scopes)
 	resource, ok := p.targetResource(params["resource"])
 	if !ok {
 		req.fail(w, "invalid_target", "Resource "+params["resource"]+" is not served by this server", true)
@@ -131,6 +138,24 @@ func (p *Provider) authorizeSDK(w http.ResponseWriter, r *http.Request, params f
 		return
 	}
 	redirect(w, location)
+}
+
+// maxCodeChallengeLength caps a code_challenge, which is stored with the
+// code. An S256 challenge is 43 bytes, and RFC 7636 caps a verifier at 128.
+const maxCodeChallengeLength = 128
+
+// distinct returns the scopes without those that repeat an earlier one,
+// and nil for nil.
+func distinct(scopes []string) []string {
+	var kept []string
+	seen := map[string]bool{}
+	for _, s := range scopes {
+		if !seen[s] {
+			seen[s] = true
+			kept = append(kept, s)
+		}
+	}
+	return kept
 }
 
 // authorizeParams reads the request's parameters: the query of a GET, and

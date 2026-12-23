@@ -121,8 +121,8 @@ func TestFetchRefusesWhenDNSFails(t *testing.T) {
 		getenv:  env(nil),
 	}
 	_, err := f.Fetch(t.Context(), "https://example.com/path")
-	if !errors.Is(err, ErrUnsafeURL) || !errors.Is(err, lookupErr) {
-		t.Fatalf("Fetch error = %v, want ErrUnsafeURL wrapping the lookup error", err)
+	if !errors.Is(err, ErrUnsafeURL) || !errors.Is(err, ErrUnavailable) || !errors.Is(err, lookupErr) {
+		t.Fatalf("Fetch error = %v, want ErrUnsafeURL and ErrUnavailable wrapping the lookup error", err)
 	}
 	if want := "DNS resolution failed for example.com: no such host"; err.Error() != want {
 		t.Errorf("Fetch error = %q, want %q", err, want)

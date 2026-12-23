@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"net/url"
@@ -132,7 +133,9 @@ func (p *Proxy) showConsent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	client, err := p.client(ctx, txn.ClientID)
-	if err != nil {
+	// The page names the client by its ID when its document cannot be
+	// fetched.
+	if err != nil && !errors.Is(err, ErrCIMDUnavailable) {
 		p.consentFailed(w, err)
 		return
 	}

@@ -82,7 +82,7 @@ func TestGetClientReturnsNothingForAClientItCannotResolve(t *testing.T) {
 	}{
 		"not a document URL": {"client-123", respond(documentFor(testDocURL)), 0, false},
 		"a failed fetch": {testDocURL, func(w http.ResponseWriter, _ *http.Request) {
-			http.Error(w, "upstream says no", http.StatusInternalServerError)
+			http.Error(w, "no such document", http.StatusNotFound)
 		}, 1, true},
 		"an invalid document": {testDocURL, respond(`{}`), 1, true},
 	}
@@ -300,8 +300,7 @@ func TestValidatePrivateKeyJWTRefusesAClientOverItsShareOfTheJTICache(t *testing
 	clock := newTestClock()
 	var logs bytes.Buffer
 	m, client, idp := jwksManager(t, clock)
-	m.logger = slog.New(slog.NewTextHandler(&logs, nil))
-	m.replay.logger = m.logger
+	m.warnings.logger = slog.New(slog.NewTextHandler(&logs, nil))
 	m.replay.maxPerClient = 1
 	check := func(jti, want string) {
 		t.Helper()
@@ -352,7 +351,7 @@ func TestValidatePrivateKeyJWTForgetsAJTIOnlyAfterItsAssertionExpires(t *testing
 	if err := m.ValidatePrivateKeyJWT(t.Context(), idpAssertion(idp, clock, "b"), client, testAudience); err != nil {
 		t.Fatal(err)
 	}
-	if _, kept := m.replay.until[replayKey{testDocURL, "a"}]; kept || len(m.replay.until) != 1 {
+	if _, kept := m.replay.until[newReplayKey(testDocURL, "a")]; kept || len(m.replay.until) != 1 {
 		t.Errorf("jtis = %v, want only b's", m.replay.until)
 	}
 }

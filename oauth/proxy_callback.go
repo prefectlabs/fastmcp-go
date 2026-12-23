@@ -16,13 +16,10 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// Limits on what an authorization request stores. A client's state is an
-// opaque value it gets back, for which 4 KiB is plenty; an S256 challenge
-// is 43 bytes, and RFC 7636 caps a verifier at 128.
-const (
-	maxStateLength         = 4096
-	maxCodeChallengeLength = 128
-)
+// maxStateLength caps the state an authorization request stores. A
+// client's state is an opaque value it gets back, for which 4 KiB is
+// plenty.
+const maxStateLength = 4096
 
 // Authorize starts a transaction for a checked authorization request and
 // returns where to send the user: the upstream provider's authorization
@@ -30,13 +27,10 @@ const (
 // transaction ID as the state.
 func (b *proxyBackend) Authorize(ctx context.Context, client *Client, params AuthorizationParams) (string, error) {
 	// The request is unauthenticated and its transaction is kept for 15
-	// minutes, so what it stores is capped. The redirect URI is capped
-	// before this, and the scopes are a subset of the client's.
-	switch {
-	case len(params.State) > maxStateLength:
+	// minutes, so what it stores is capped. The rest of it is capped
+	// before this.
+	if len(params.State) > maxStateLength {
 		return "", &AuthorizeError{Code: "invalid_request", Description: fmt.Sprintf("state must be at most %d bytes", maxStateLength)}
-	case len(params.CodeChallenge) > maxCodeChallengeLength:
-		return "", &AuthorizeError{Code: "invalid_request", Description: fmt.Sprintf("code_challenge must be at most %d bytes", maxCodeChallengeLength)}
 	}
 	if hook := b.p.opts.Hooks.Authorize; hook != nil {
 		return hook(ctx, client, params, b.p.authorize)
@@ -310,6 +304,11 @@ func (p *Proxy) exchangeUpstreamCode(ctx context.Context, txn ProxyTransaction, 
 
 // callbackFailed answers a store failure in the callback.
 func (p *Proxy) callbackFailed(w http.ResponseWriter, err error) {
+	if errors.Is(err, ErrCIMDUnavailable) {
+		w.Header().Set("Retry-After", retryUnavailable)
+		errorPage(w, http.StatusServiceUnavailable, "The application's details cannot be fetched right now. Please try again shortly.")
+		return
+	}
 	p.logger.Error("Error in IdP callback handler", "error", err)
 	errorPage(w, http.StatusInternalServerError, "Internal server error during OAuth callback processing. Please try again.")
 }
