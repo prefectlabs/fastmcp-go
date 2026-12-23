@@ -2,11 +2,13 @@ package auth
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -32,6 +34,9 @@ const (
 	// jwksFetchTimeout bounds a refresh, which runs detached from the
 	// requests that wait for it and can outlive all of them.
 	jwksFetchTimeout = 30 * time.Second
+	// jwksWarningInterval is the least time between two logs of a set that
+	// cannot be fetched, whatever the interval between the fetches.
+	jwksWarningInterval = 30 * time.Second
 )
 
 // jwksCache holds the keys of a JWKS with Python's rules: a set serves for
@@ -42,6 +47,7 @@ type jwksCache struct {
 	uri      string
 	kty      string
 	interval time.Duration
+	logger   *slog.Logger
 	fetch    func(ctx context.Context) ([]byte, error)
 
 	// mu guards the fields below. It is not held across a fetch, so a
@@ -54,10 +60,13 @@ type jwksCache struct {
 	fetchedAt   time.Time
 	attemptedAt time.Time
 	attempted   bool
+	// warnedAt is when a failed fetch was last logged, and zero once a
+	// fetch has worked.
+	warnedAt time.Time
 }
 
 func newJWKSCache(opts JWTOptions, kty string) *jwksCache {
-	c := &jwksCache{uri: opts.JWKSURI, kty: kty, interval: opts.JWKSRefreshInterval}
+	c := &jwksCache{uri: opts.JWKSURI, kty: kty, interval: opts.JWKSRefreshInterval, logger: cmp.Or(opts.Logger, slog.Default())}
 	if c.interval == 0 {
 		c.interval = defaultJWKSRefreshInterval
 	}
@@ -191,47 +200,13 @@ func (c *jwksCache) lookup(kid string) (any, bool) {
 // or one that is not valid, is skipped, as RFC 7517 section 5 says, so one
 // unusual key does not refuse every token.
 func (c *jwksCache) refresh(ctx context.Context, kid string) (any, error) {
-	body, err := c.fetch(ctx)
+	keys, skipped, err := c.fetchKeys(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to fetch JWKS: %w", err)
-	}
-	var doc any
-	if err = decodeJSON(body, &doc); err != nil {
-		return nil, fmt.Errorf("invalid JWKS JSON: %w", err)
-	}
-	entries, err := jwksEntries(doc)
-	if err != nil {
+		c.warn(ctx, err)
 		return nil, err
 	}
-	keys := map[string]any{}
-	skipped := map[string]bool{}
-	for _, entry := range entries {
-		raw, ok := entry.(map[string]any)
-		if !ok {
-			continue
-		}
-		// Python files a skipped key under its kid, which fails the whole
-		// set for a kid it cannot hash: a list or an object that is not
-		// empty.
-		if list, ok := raw["kid"].([]any); ok && len(list) > 0 {
-			return nil, errors.New("failed to process JWKS: a key's kid is a list")
-		}
-		if object, ok := raw["kid"].(map[string]any); ok && len(object) > 0 {
-			return nil, errors.New("failed to process JWKS: a key's kid is an object")
-		}
-		name, _ := raw["kid"].(string)
-		key, err := c.parse(raw)
-		switch {
-		case err != nil:
-			skipped[name] = name != ""
-		case name != "":
-			keys[name] = key
-		default:
-			keys[defaultKID] = key
-		}
-	}
 	c.mu.Lock()
-	c.keys, c.fetchedAt = keys, time.Now()
+	c.keys, c.fetchedAt, c.warnedAt = keys, time.Now(), time.Time{}
 	key, ok := c.lookup(kid)
 	c.mu.Unlock()
 	if ok {
@@ -246,6 +221,64 @@ func (c *jwksCache) refresh(ctx context.Context, kid string) (any, error) {
 		return nil, errors.New("multiple keys in JWKS but no key ID (kid) in token")
 	}
 	return nil, errors.New("no keys found in JWKS")
+}
+
+// warn logs that the set cannot be fetched or read, which a client sees
+// only as a 401, unless it did so less than jwksWarningInterval ago.
+func (c *jwksCache) warn(ctx context.Context, err error) {
+	c.mu.Lock()
+	recent := !c.warnedAt.IsZero() && time.Since(c.warnedAt) < jwksWarningInterval
+	if !recent {
+		c.warnedAt = time.Now()
+	}
+	c.mu.Unlock()
+	if !recent {
+		c.logger.WarnContext(ctx, "auth: the JWKS cannot be fetched, so tokens whose key is not cached are refused", "uri", c.uri, "error", err)
+	}
+}
+
+// fetchKeys fetches the set and returns its usable keys by kid, and the
+// kids of those it skipped.
+func (c *jwksCache) fetchKeys(ctx context.Context) (keys map[string]any, skipped map[string]bool, err error) {
+	body, err := c.fetch(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to fetch JWKS: %w", err)
+	}
+	var doc any
+	if err = decodeJSON(body, &doc); err != nil {
+		return nil, nil, fmt.Errorf("invalid JWKS JSON: %w", err)
+	}
+	entries, err := jwksEntries(doc)
+	if err != nil {
+		return nil, nil, err
+	}
+	keys, skipped = map[string]any{}, map[string]bool{}
+	for _, entry := range entries {
+		raw, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		// Python files a skipped key under its kid, which fails the whole
+		// set for a kid it cannot hash: a list or an object that is not
+		// empty.
+		if list, ok := raw["kid"].([]any); ok && len(list) > 0 {
+			return nil, nil, errors.New("failed to process JWKS: a key's kid is a list")
+		}
+		if object, ok := raw["kid"].(map[string]any); ok && len(object) > 0 {
+			return nil, nil, errors.New("failed to process JWKS: a key's kid is an object")
+		}
+		name, _ := raw["kid"].(string)
+		key, err := c.parse(raw)
+		switch {
+		case err != nil:
+			skipped[name] = name != ""
+		case name != "":
+			keys[name] = key
+		default:
+			keys[defaultKID] = key
+		}
+	}
+	return keys, skipped, nil
 }
 
 // decodeJSON decodes data that must be one JSON value, with numbers as

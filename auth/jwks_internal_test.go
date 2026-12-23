@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -8,6 +9,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
+	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -305,6 +309,36 @@ func TestJWKSRefreshEndsAtItsOwnTimeout(t *testing.T) {
 
 		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != jwksFetchTimeout {
 			t.Fatalf("the fetch ended with %v after %v", err, time.Since(start))
+		}
+	})
+}
+
+// A key set that cannot be fetched refuses every token, so it is logged,
+// but not for every token, whatever the interval between fetches.
+func TestAFailedJWKSFetchIsLoggedAtMostEvery30Seconds(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var logs bytes.Buffer
+		set := &keySet{err: errors.New("no route to host")}
+		c := cacheFor(set, -1)
+		c.logger = slog.New(slog.NewTextHandler(&logs, nil))
+		warnings := func() int { return strings.Count(logs.String(), "level=WARN") }
+		var got []int
+		for _, wait := range []time.Duration{0, time.Second, 30 * time.Second} {
+			time.Sleep(wait)
+			_, _ = c.key(t.Context(), "a")
+			got = append(got, warnings())
+		}
+		// Once a fetch has worked, the next failure is new. An unknown key
+		// is the token's fault.
+		set.err, set.kids = nil, []string{"a"}
+		_, _ = c.key(t.Context(), "b")
+		got = append(got, warnings())
+		set.err = errors.New("no route to host")
+		_, _ = c.key(t.Context(), "b")
+		got = append(got, warnings())
+		if want := []int{1, 1, 2, 2, 3}; !slices.Equal(got, want) || !strings.Contains(logs.String(), "https://idp.example.com/jwks") {
+			t.Fatalf("got %v warnings, want %v:\n%s", got, want, logs.String())
 		}
 	})
 }

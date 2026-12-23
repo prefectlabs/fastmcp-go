@@ -145,7 +145,8 @@ func NewAuth0MCP(ctx context.Context, opts Auth0MCPOptions) (*AudienceBoundProvi
 			HTTPClient:     opts.HTTPClient,
 			// The audience is checked once Routes binds it, so the
 			// verifier's warning about a missing audience does not apply.
-			Logger: slog.New(slog.DiscardHandler),
+			AnyAudience: true,
+			Logger:      opts.Logger,
 		}))
 		bound = &remoteAudienceVerifier{AuthProvider: jwt}
 		verifier = bound

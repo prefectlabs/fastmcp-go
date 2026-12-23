@@ -54,6 +54,10 @@ type upstreamClient struct {
 // provider other than an OAuth error response.
 var errUpstream = errors.New("oauth: the upstream token request failed")
 
+// errUpstreamRefused is the errUpstream of a refusal that gives no error
+// code. One that does is an [oauth2.RetrieveError].
+var errUpstreamRefused = fmt.Errorf("%w", errUpstream)
+
 // fetchToken redeems an authorization code, Python's fetch_token.
 func (c *upstreamClient) fetchToken(ctx context.Context, tokenURL string, params url.Values) (map[string]any, error) {
 	data := url.Values{"grant_type": {GrantAuthorizationCode}}
@@ -132,7 +136,7 @@ func (c *upstreamClient) requestToken(ctx context.Context, tokenURL string, data
 	// Python reads a 4xx response without an error member as a token,
 	// and fails later; refusing it here gives the same outcome sooner.
 	if status >= http.StatusBadRequest {
-		return nil, fmt.Errorf("%w: status %d", errUpstream, status)
+		return nil, fmt.Errorf("%w: status %d", errUpstreamRefused, status)
 	}
 	if access, _ := token["access_token"].(string); access == "" {
 		return nil, fmt.Errorf("%w: the response has no access_token", errUpstream)

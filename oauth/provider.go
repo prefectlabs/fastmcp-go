@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -83,6 +84,10 @@ type Options struct {
 	// TokenEndpointAuthMethods, when not nil, replaces the
 	// token_endpoint_auth_methods_supported the metadata advertises.
 	TokenEndpointAuthMethods []string
+	// Logger receives an error for each request that fails for a reason
+	// that is not the client's, such as a [Backend] that cannot reach its
+	// store. The client gets no details. Nil means slog.Default().
+	Logger *slog.Logger
 }
 
 // A Provider is an OAuth 2.1 authorization server for an MCP server: it

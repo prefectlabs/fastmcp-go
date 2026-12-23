@@ -121,6 +121,10 @@ Chris decided (D-numbers are from the decisions record):
   only the config's own under a proxied tool.
 - Idle connections: `Run` closes one after 620 seconds, past the ten minutes
   of load balancers. Uvicorn, under Python, closes them after 5.
+- Log levels: a 500 is an Error, with its credentials redacted; a cancelled or
+  hung-up caller is Info; a key set that cannot be fetched is a Warn at most
+  every 30 seconds; a failed upstream refresh is a Warn unless it was refused,
+  which is a Debug.
 - Secure defaults over Python (reported to Chris): OAuth server refuses
   `javascript:`, `data:`, `file:` redirect URIs; revocation accepts a missing
   `client_secret` for public clients; `VerifyToken` checks the resource; the

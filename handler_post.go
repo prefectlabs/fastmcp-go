@@ -292,7 +292,7 @@ func parseNotification(body []byte, header http.Header) (notification, bool) {
 func (s *Server) deliverNotification(ctx context.Context, n notification) {
 	run := s.running.track(func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		ctx = withRequest(ctx, &request{server: s, src: newLiveSource(method, req)})
-		return s.atBoundary(method, req, func() (mcp.Result, error) {
+		return s.atBoundary(ctx, method, req, func() (mcp.Result, error) {
 			return s.traced(ctx, method, req, func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 				return s.serveChain(ctx, method, req, func(context.Context, string, mcp.Request) (mcp.Result, error) {
 					return nil, nil

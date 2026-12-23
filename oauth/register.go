@@ -43,7 +43,7 @@ var authMethods = []string{"none", "client_secret_post", "client_secret_basic", 
 func (p *Provider) register(w http.ResponseWriter, r *http.Request) {
 	body, err := readBody(r)
 	if err != nil {
-		bodyFailed(w, err)
+		p.bodyFailed(w, r, err)
 		return
 	}
 	client, description := parseClientMetadata(body)
@@ -104,7 +104,7 @@ func (p *Provider) register(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, registrationErrorBody{Error: regErr.Code, Description: regErr.Description})
 			return
 		}
-		internalError(w)
+		p.internalError(w, r, err, append(slices.Clone(client.RedirectURIs), client.ClientSecret))
 		return
 	}
 	writeJSON(w, http.StatusCreated, client.Client)

@@ -1,6 +1,7 @@
 package oauth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -637,6 +639,38 @@ func TestTransparentRefresh(t *testing.T) {
 			}
 			if got := p.subject(context.Background(), tokens.AccessToken); got != c.want {
 				t.Errorf("loadAccessToken = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// A provider that refuses a refresh token is ordinary; one that does not
+// answer is not.
+func TestAFailedUpstreamRefreshIsAWarningOnlyWhenTheUpstreamFailed(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		handler http.HandlerFunc
+		level   string
+	}{
+		"a server error":           {answer(503, "down"), "WARN"},
+		"no answer":                {func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, "WARN"},
+		"refused":                  {answer(400, `{"error": "invalid_grant"}`), "DEBUG"},
+		"refused without a reason": {answer(400, `{}`), "DEBUG"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var logs bytes.Buffer
+			p := newInternalProxy(t, tc.handler, func(o *ProxyOptions) {
+				o.Logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			})
+			tokens := p.seed(t, -time.Minute)
+			logs.Reset()
+
+			p.subject(context.Background(), tokens.AccessToken)
+
+			if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "level="+tc.level) || !strings.Contains(got, "upstream refresh failed") {
+				t.Errorf("logged %s, want one line at %s", got, tc.level)
 			}
 		})
 	}

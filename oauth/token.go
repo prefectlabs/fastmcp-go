@@ -54,7 +54,7 @@ func tokenError(w http.ResponseWriter, code, description string) {
 func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	f, err := readForm(r)
 	if err != nil {
-		bodyFailed(w, err)
+		p.bodyFailed(w, r, err)
 		return
 	}
 	client, err := p.authenticateClient(r.Context(), r, f)
@@ -63,7 +63,7 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 			tokenResponse(w, http.StatusUnauthorized, tokenErrorBody{Error: "invalid_client", Description: message})
 			return
 		}
-		internalError(w)
+		p.internalError(w, r, err, secretsOf(r, f))
 		return
 	}
 	if p.opts.IdentityAssertion && f["grant_type"] == GrantJWTBearer {
@@ -88,18 +88,24 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 	default:
 		err = &TokenError{Code: "unsupported_grant_type", Description: "The JWT bearer grant is not supported by this authorization server"}
 	}
-	p.answerTokens(w, tokens, err)
+	p.answerTokens(w, r, f, tokens, err)
 }
+
+// errNoTokens is logged for a [Backend] that breaks its contract.
+var errNoTokens = errors.New("the backend returned neither tokens nor an error")
 
 // answerTokens answers with the tokens, or with err: a [TokenError] as the
 // client's error, and anything else as 500 without its text.
-func (p *Provider) answerTokens(w http.ResponseWriter, tokens *Token, err error) {
+func (p *Provider) answerTokens(w http.ResponseWriter, r *http.Request, f form, tokens *Token, err error) {
+	if err == nil && tokens == nil {
+		err = errNoTokens
+	}
 	var tokenErr *TokenError
 	switch {
 	case errors.As(err, &tokenErr):
 		tokenError(w, tokenErr.Code, tokenErr.Description)
-	case err != nil || tokens == nil:
-		internalError(w)
+	case err != nil:
+		p.internalError(w, r, err, secretsOf(r, f))
 	default:
 		tokenResponse(w, http.StatusOK, tokens)
 	}
@@ -236,5 +242,5 @@ func (p *Provider) identityAssertion(w http.ResponseWriter, r *http.Request, cli
 		params.Scopes = strings.Split(scope, " ")
 	}
 	tokens, err := p.backend.ExchangeIdentityAssertion(r.Context(), client, params)
-	p.answerTokens(w, tokens, err)
+	p.answerTokens(w, r, f, tokens, err)
 }

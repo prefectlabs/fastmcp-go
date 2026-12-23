@@ -3,6 +3,7 @@ package fastmcp
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -29,13 +30,14 @@ type bearer struct {
 	// challenge carries.
 	challenge []string
 	next      http.Handler
+	logger    *slog.Logger
 }
 
 // newBearer returns the bearer check for provider in front of next.
 // metadataURL is the protected resource metadata URL to advertise, or ""
 // when the provider serves none.
-func newBearer(provider AuthProvider, metadataURL string, next http.Handler) http.Handler {
-	b := &bearer{provider: provider, required: provider.RequiredScopes(), next: next}
+func newBearer(provider AuthProvider, metadataURL string, next http.Handler, logger *slog.Logger) http.Handler {
+	b := &bearer{provider: provider, required: provider.RequiredScopes(), next: next, logger: logger}
 	if scopes := provider.ChallengeScopes(nil); len(scopes) > 0 {
 		b.challenge = append(b.challenge, `scope=`+quoted(strings.Join(scopes, " ")))
 	}
@@ -56,6 +58,11 @@ func (b *bearer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := b.verify(r, values[0])
 	if err != nil {
+		text := err.Error()
+		if sent := values[0][len(bearerPrefix):]; sent != "" {
+			text = strings.ReplaceAll(text, sent, "[redacted]")
+		}
+		b.logger.Log(r.Context(), faultLevel(r.Context()), "fastmcp: a bearer token could not be verified", "route", r.URL.Path, "error", text)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = w.Write([]byte("Internal Server Error"))
@@ -74,10 +81,12 @@ func (b *bearer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b.next.ServeHTTP(w, r.WithContext(withAccessToken(r.Context(), token)))
 }
 
+const bearerPrefix = "bearer "
+
 // isBearer reports whether an Authorization value has the Bearer scheme,
 // in any case, followed by a space.
 func isBearer(value string) bool {
-	return len(value) >= 7 && strings.EqualFold(value[:7], "bearer ")
+	return len(value) >= len(bearerPrefix) && strings.EqualFold(value[:len(bearerPrefix)], bearerPrefix)
 }
 
 // verify returns the token that the first Authorization header carries, or
@@ -87,12 +96,12 @@ func (b *bearer) verify(r *http.Request, value string) (*VerifiedToken, error) {
 	if !isBearer(value) {
 		return nil, nil
 	}
-	token, err := b.provider.VerifyToken(r.Context(), value[7:])
+	token, err := b.provider.VerifyToken(r.Context(), value[len(bearerPrefix):])
 	if errors.Is(err, ErrInvalidToken) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("fastmcp: verifying a bearer token: %w", err)
+		return nil, err
 	}
 	if token == nil || !token.ExpiresAt.IsZero() && token.ExpiresAt.Unix() < time.Now().Unix() {
 		return nil, nil

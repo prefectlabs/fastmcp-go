@@ -469,7 +469,7 @@ func (s *Server) maskForParent(ctx context.Context, err error) error {
 	if errors.Is(err, ErrNotFound) {
 		return err
 	}
-	shown := s.visible(f, err, true)
+	shown := s.visible(ctx, f, err, true)
 	if !failed {
 		return shown
 	}

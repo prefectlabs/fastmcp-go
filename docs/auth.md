@@ -167,9 +167,11 @@ The handler answers as Python FastMCP's does:
 
 A provider refuses a token by returning an error that wraps
 `fastmcp.ErrInvalidToken`. Any other error means it could not tell, and the
-client gets 500 rather than a prompt to sign in again. The verifiers in the
-`auth` package refuse a token when their JWKS or introspection endpoint
-fails, as Python FastMCP's do, so the client gets 401.
+client gets 500 rather than a prompt to sign in again. The server logs that
+error with the route, and without the token, at Error, or at Info when the
+client has hung up. The verifiers in the `auth` package refuse a token when
+their JWKS or introspection endpoint fails, as Python FastMCP's do, so the
+client gets 401.
 
 A challenge writes each value as a quoted string, with a quote or a
 backslash escaped, so a scope cannot add parameters to it.
@@ -272,7 +274,8 @@ considerations under Access Token Privilege Restriction:
 `NewJWTVerifier` logs a warning to `JWTOptions.Logger`, or to
 `slog.Default()`, when `Audience` is empty. A `RemoteAuthProvider` checks
 the audience only through its verifier, so give the verifier an
-`Audience`.
+`Audience`. If you check in another way whom a token is for, set
+`AnyAudience`, which leaves out the warning.
 
 ### What the verifier refuses
 
@@ -295,7 +298,10 @@ and a token whose key is cached never waits for it. A request waits for the
 fetch only until its context ends, so a client that disconnects gets its
 answer at once. The fetch runs on for up to 30 seconds without it and fills
 the cache, so a client cannot use up the refresh interval with a fetch that
-never completes.
+never completes. A key set that cannot be fetched or read refuses every token
+whose key is not cached, so the verifier logs a warning to
+`JWTOptions.Logger`, at most once every 30 seconds until a fetch works.
+
 When the JWKS URI comes from untrusted input, set `SSRFSafe`, which fetches
 it through the `auth/ssrf` package: https only, and never a private or
 loopback address.

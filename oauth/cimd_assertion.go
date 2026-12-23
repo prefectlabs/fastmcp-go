@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"math/big"
 	"net/http"
@@ -108,7 +109,11 @@ func reprForError(v any) string {
 // client, token endpoint, and algorithm, kept so that the key set is not
 // fetched for every assertion, or one built from the inline jwks.
 func (m *CIMDManager) verifier(doc *CIMDDocument, header map[string]any, alg, clientID, tokenEndpoint string) (*auth.JWTVerifier, error) {
-	opts := auth.JWTOptions{Issuer: []string{clientID}, Audience: []string{tokenEndpoint}, Algorithm: alg}
+	// The key set is the client's own, so one that cannot be fetched is not
+	// the server's to warn about.
+	opts := auth.JWTOptions{
+		Issuer: []string{clientID}, Audience: []string{tokenEndpoint}, Algorithm: alg, Logger: slog.New(slog.DiscardHandler),
+	}
 	if doc.JWKSURI != "" {
 		key := strings.Join([]string{doc.JWKSURI, clientID, tokenEndpoint, alg}, "|")
 		m.mu.Lock()

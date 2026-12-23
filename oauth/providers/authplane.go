@@ -82,12 +82,6 @@ func NewAuthplane(opts AuthplaneOptions) (*AudienceBoundProvider, error) {
 		if algorithm != "ES256" && algorithm != "RS256" {
 			return nil, fmt.Errorf("providers: unsupported signing algorithm %q; Authplane signs access tokens only with ES256 or RS256", algorithm)
 		}
-		jwtLogger := logger
-		if opts.Audience == nil {
-			// The audience is checked once Routes binds it, so the
-			// verifier's warning about a missing audience does not apply.
-			jwtLogger = slog.New(slog.DiscardHandler)
-		}
 		// A JWKS URI with ES256 or RS256 always makes a verifier.
 		verifier = &authplaneBearerOnly{JWTVerifier: must.Value(auth.NewJWTVerifier(auth.JWTOptions{
 			JWKSURI:        issuer + "/.well-known/jwks.json",
@@ -95,8 +89,11 @@ func NewAuthplane(opts AuthplaneOptions) (*AudienceBoundProvider, error) {
 			Algorithm:      algorithm,
 			RequiredScopes: required,
 			Audience:       opts.Audience,
-			HTTPClient:     opts.HTTPClient,
-			Logger:         jwtLogger,
+			// Without one, the audience is checked once Routes binds it, so
+			// the verifier's warning does not apply.
+			AnyAudience: opts.Audience == nil,
+			HTTPClient:  opts.HTTPClient,
+			Logger:      logger,
 		})), logger: logger}
 		if opts.Audience == nil {
 			bound = &remoteAudienceVerifier{AuthProvider: verifier}

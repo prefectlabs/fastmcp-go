@@ -86,17 +86,17 @@ type chainState struct {
 // SDK sends, whether or not the server has middleware. A panic becomes an
 // error, as a panic in a tool does, because the SDK's goroutines do not
 // recover, and one panic would end the process.
-func (s *Server) atBoundary(method string, req mcp.Request, run func() (mcp.Result, error)) (res mcp.Result, err error) {
+func (s *Server) atBoundary(ctx context.Context, method string, req mcp.Request, run func() (mcp.Result, error)) (res mcp.Result, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			s.logger().Error("fastmcp: a request panicked",
 				"method", method, "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
-			res, err = s.chainError(req, fmt.Errorf("fastmcp: the request panicked: %v", p))
+			res, err = s.chainError(ctx, req, fmt.Errorf("fastmcp: the request panicked: %v", p))
 		}
 	}()
 	res, err = run()
 	if err != nil {
-		return s.chainError(req, err)
+		return s.chainError(ctx, req, err)
 	}
 	return res, nil
 }
@@ -116,8 +116,8 @@ func (s *Server) atBoundary(method string, req mcp.Request, run func() (mcp.Resu
 //
 // [WithMaskErrorDetails] masks the message here, once, after every
 // middleware layer has seen the error; see visible.
-func (s *Server) chainError(req mcp.Request, err error) (mcp.Result, error) {
-	return s.response(req, err, true)
+func (s *Server) chainError(ctx context.Context, req mcp.Request, err error) (mcp.Result, error) {
+	return s.response(ctx, req, err, true)
 }
 
 // ErrorResponse returns what s sends a client for err, an error that s's
@@ -126,12 +126,12 @@ func (s *Server) chainError(req mcp.Request, err error) (mcp.Result, error) {
 // [WithMaskErrorDetails] makes s mask it, but does not log what it hides.
 // A [Telemetry] uses it to record a failure as the client sees it.
 func (s *Server) ErrorResponse(req mcp.Request, err error) (mcp.Result, error) {
-	return s.response(req, err, false)
+	return s.response(context.Background(), req, err, false)
 }
 
 // response is chainError, which logs the details that masking hides when
 // logHidden is true.
-func (s *Server) response(req mcp.Request, err error, logHidden bool) (mcp.Result, error) {
+func (s *Server) response(ctx context.Context, req mcp.Request, err error, logHidden bool) (mcp.Result, error) {
 	f, failed := errors.AsType[*failure](err)
 	// Keep the SDK's sentinel message intact through routing and mounts.
 	// Only the wire error identifies the URI the client asked for.
@@ -142,7 +142,7 @@ func (s *Server) response(req mcp.Request, err error, logHidden bool) (mcp.Resul
 		return nil, err
 	}
 	_, shown := errors.AsType[*Error](err)
-	visible := s.visible(f, err, logHidden)
+	visible := s.visible(ctx, f, err, logHidden)
 	if _, ok := req.(*mcp.CallToolRequest); ok && (failed || shown) {
 		return errorResult(visible), nil
 	}

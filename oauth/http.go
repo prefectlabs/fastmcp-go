@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"os"
@@ -222,7 +223,10 @@ func plainText(w http.ResponseWriter, status int, text string) {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	body, err := marshalPython(v)
 	if err != nil {
-		internalError(w)
+		// Only a client whose JWKS a backend replaced with bytes that are
+		// not JSON gets here.
+		slog.Default().Error("oauth: a response could not be encoded", "error", err)
+		plainText(w, http.StatusInternalServerError, "Internal Server Error")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -231,19 +235,13 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_, _ = w.Write(body) //nolint:gosec // The body is JSON, served as application/json, so a browser does not render it.
 }
 
-// internalError answers as Starlette does for an exception a handler does
-// not catch, without its text.
-func internalError(w http.ResponseWriter) {
-	plainText(w, http.StatusInternalServerError, "Internal Server Error")
-}
-
 // tooLarge answers a body over maxBodySize, as the MCP SDK does.
 func tooLarge(w http.ResponseWriter) {
 	plainText(w, http.StatusRequestEntityTooLarge, "Request body too large")
 }
 
 // bodyFailed answers a request whose body could not be read.
-func bodyFailed(w http.ResponseWriter, err error) {
+func (p *Provider) bodyFailed(w http.ResponseWriter, r *http.Request, err error) {
 	var multipartErr multipartError
 	switch {
 	case errors.Is(err, errBodyTooLarge):
@@ -254,7 +252,9 @@ func bodyFailed(w http.ResponseWriter, err error) {
 	case errors.As(err, &multipartErr):
 		plainText(w, http.StatusBadRequest, multipartErr.Error())
 	default:
-		internalError(w)
+		// The connection failed, which is most often the client's doing.
+		p.logAt(slog.LevelInfo, r, err.Error())
+		plainText(w, http.StatusInternalServerError, "Internal Server Error")
 	}
 }
 

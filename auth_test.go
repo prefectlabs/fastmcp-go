@@ -1,9 +1,11 @@
 package fastmcp_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -472,4 +474,48 @@ func TestProtectedResourceMetadataURLInsertsTheWellKnownPath(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A verifier that cannot tell is the server's failure, and the client's 500
+// does not say why, so the log does, without the token.
+func TestAVerifierFailureIsLogged(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		hangUp bool
+		want   string
+	}{
+		"with the caller waiting":      {false, "level=ERROR msg=\"fastmcp: a bearer token could not be verified\" route=/mcp error=\"no answer about [redacted]\"\n"},
+		"after the caller has hung up": {true, "level=INFO msg=\"fastmcp: a bearer token could not be verified\" route=/mcp error=\"no answer about [redacted]\"\n"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var logs bytes.Buffer
+			provider := &tokenTable{err: errors.New("no answer about s3cret")}
+			h := fastmcp.New("s", fastmcp.WithLogger(plainLogger(&logs)), fastmcp.WithStateKey(bytes.Repeat([]byte("k"), 32))).Handler(fastmcp.Auth(provider))
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tc.hangUp {
+				cancel()
+			}
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1/mcp", nil)
+			req.Header.Set("Authorization", "Bearer s3cret")
+
+			h.ServeHTTP(httptest.NewRecorder(), req)
+
+			if got := logs.String(); got != tc.want {
+				t.Fatalf("got  %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// plainLogger logs to w without the time.
+func plainLogger(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+		if a.Key == slog.TimeKey {
+			return slog.Attr{}
+		}
+		return a
+	}}))
 }

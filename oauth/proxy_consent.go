@@ -187,7 +187,7 @@ func (p *Proxy) submitConsent(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	f, err := readForm(r)
 	if err != nil {
-		bodyFailed(w, err)
+		p.bodyFailed(w, r, err)
 		return
 	}
 	txn, ok := p.consentTransaction(w, r, f["txn_id"])

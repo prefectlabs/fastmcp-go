@@ -47,6 +47,17 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
 - `Run` closes a keep-alive connection that has been idle for 620 seconds. It
   kept them open without limit.
 
+- A request that fails with a 500 is logged with its route and error, without
+  its credentials: when the auth provider cannot tell whether a token is
+  valid, and in the `oauth` routes, which log to the new
+  `oauth.Options.Logger`. `JWTVerifier` warns, at most every 30 seconds, when
+  its key set cannot be fetched, and `OAuthProxy` warns when the upstream
+  provider fails to refresh a token rather than refusing to.
+  `JWTOptions.AnyAudience` leaves out the warning about a missing `Audience`.
+
+- An error that `WithMaskErrorDetails` hides is logged at Info, not Error,
+  when the caller had cancelled the request or hung up.
+
 - The first request after a `ProxyCommand` program exits while idle starts
   the program again and succeeds, in place of failing.
 

@@ -4,11 +4,14 @@ import (
 	"container/list"
 	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/oauth2"
 
 	fastmcp "github.com/prefectlabs/fastmcp-go"
 )
@@ -145,7 +148,7 @@ func (p *Proxy) refreshForRequest(ctx context.Context, set UpstreamTokenSet, val
 	case errors.As(err, &verifyErr):
 		return set, nil, verifyErr.err
 	}
-	p.logger.Debug("Transparent upstream refresh failed", "error", err)
+	p.logger.Log(ctx, refreshFailureLevel(ctx, err), "Transparent upstream refresh failed", "error", err)
 	// A grant that is gone was revoked or ended, even if its old token
 	// still verifies, and one that cannot be read is refused too: the
 	// token fails closed, with 401, rather than 500.
@@ -161,6 +164,21 @@ func (p *Proxy) refreshForRequest(ctx context.Context, set UpstreamTokenSet, val
 		current = reloaded
 	}
 	return current, reverified, nil
+}
+
+// refreshFailureLevel returns the level at which to log a failed refresh.
+// A provider that refuses one, as it does once a user has signed out, or a
+// grant that was revoked meanwhile, is ordinary, and so is a caller that
+// hung up. Anything else, such as a provider that cannot be reached, keeps
+// users out who should be let in.
+func refreshFailureLevel(ctx context.Context, err error) slog.Level {
+	var refused *oauth2.RetrieveError
+	var revoked *TokenError
+	if errors.As(err, &refused) || errors.As(err, &revoked) || errors.Is(err, errUpstreamRefused) ||
+		errors.Is(ctx.Err(), context.Canceled) {
+		return slog.LevelDebug
+	}
+	return slog.LevelWarn
 }
 
 // upstreamVerifyError is a verifier's failure to tell whether a token is

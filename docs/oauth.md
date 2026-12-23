@@ -126,13 +126,15 @@ first: the client, the redirect URI, PKCE, the scopes, and the client's
 credentials. The backend sees only requests that passed. It is the Go form
 of the MCP SDK's `OAuthAuthorizationServerProvider`.
 
-`Authorize` returns the redirect that carries the code. A backend that
-asks the user first returns the URL of its own login or consent page and
-redirects to the client once the user agrees. A backend that refuses
-returns an `*oauth.AuthorizeError`, which the client receives on its
-redirect. Embed `oauth.BaseBackend` for the defaults of the methods a
-backend leaves out, so a method added in a later version does not break
-it:
+`Authorize` returns the redirect that carries the code. A backend that asks the
+user first returns the URL of its own login or consent page and redirects to
+the client once the user agrees. A backend that refuses returns an
+`*oauth.AuthorizeError`, which the client receives on its redirect. Any other
+error from a backend is the server's failure: the client gets 500, or
+`server_error` on its redirect, without the reason, and `Options.Logger` gets
+the route and the error, with the credentials and redirect URI of the request
+taken out. Embed `oauth.BaseBackend` for the defaults of the methods a backend
+leaves out, so a method added in a later version does not break it:
 
 ```go
 // noAdminBackend is a backend that never grants the admin scope. It

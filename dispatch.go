@@ -65,7 +65,7 @@ func (s *Server) dispatch(next mcp.MethodHandler) mcp.MethodHandler {
 		ctx = withSentCall(ctx, s, req)
 		ctx = withRequest(ctx, &request{server: s, src: newLiveSource(method, req), rules: newCallerRulesCache()})
 		paged, req, cursor := pagerOf(req)
-		return s.atBoundary(method, req, func() (mcp.Result, error) {
+		return s.atBoundary(ctx, method, req, func() (mcp.Result, error) {
 			return s.traced(ctx, method, req, func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 				res, err := s.serveChain(ctx, method, req, route)
 				if err == nil {
@@ -168,7 +168,7 @@ func (s *Server) callTool(next mcp.MethodHandler) ToolCallHandler {
 		res, err := transformed(ctx, req)
 		if r, ok := requestFrom(ctx); ok && err != nil {
 			if _, detached := r.src.(detachedSource); detached {
-				return s.chainError(req, err)
+				return s.chainError(ctx, req, err)
 			}
 		}
 		return res, err

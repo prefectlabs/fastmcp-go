@@ -35,7 +35,7 @@ type authorizeRequest struct {
 func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	params, err := authorizeParams(r)
 	if err != nil {
-		bodyFailed(w, err)
+		p.bodyFailed(w, r, err)
 		return
 	}
 	rec := newResponseRecorder()
@@ -87,7 +87,7 @@ func (p *Provider) authorizeSDK(w http.ResponseWriter, r *http.Request, params f
 
 	client, err := p.client(r.Context(), clientID)
 	if err != nil {
-		internalError(w)
+		p.internalError(w, r, err, secretsOf(r, params))
 		return
 	}
 	if client == nil {
@@ -104,7 +104,7 @@ func (p *Provider) authorizeSDK(w http.ResponseWriter, r *http.Request, params f
 	case err != nil:
 		// Any other error is the policy's own failure, whose text is not
 		// for the client.
-		internalError(w)
+		p.internalError(w, r, err, secretsOf(r, params))
 		return
 	}
 	req.redirectURI = redirectURI
@@ -144,13 +144,14 @@ func authorizeParams(r *http.Request) (form, error) {
 
 // failWith answers an error from scope validation or the backend: an
 // [AuthorizeError] with its code, and any other error as server_error,
-// without its text.
+// without its text, which it logs.
 func (req *authorizeRequest) failWith(w http.ResponseWriter, err error) {
 	var authErr *AuthorizeError
 	if errors.As(err, &authErr) {
 		req.fail(w, authErr.Code, authErr.Description, true)
 		return
 	}
+	req.p.logFailure(req.r, err, secretsOf(req.r, req.params))
 	req.fail(w, "server_error", "An unexpected error occurred", true)
 }
 
@@ -165,7 +166,7 @@ func (req *authorizeRequest) fail(w http.ResponseWriter, code, description strin
 		if clientID := req.params["client_id"]; clientID != "" {
 			client, err := req.p.client(ctx, clientID)
 			if err != nil {
-				internalError(w)
+				req.p.internalError(w, req.r, err, secretsOf(req.r, req.params))
 				return
 			}
 			req.client = client

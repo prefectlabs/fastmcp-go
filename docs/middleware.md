@@ -258,15 +258,16 @@ with or without middleware:
 | on `tools/call`, a tool's failure, or an error that wraps a `*fastmcp.Error` | a tool error (`isError`) with its message |
 | anything else | a JSON-RPC error, -32603, with the error's message |
 
-With `fastmcp.WithMaskErrorDetails`, the server masks the message once,
-after every middleware has seen the error. An error that wraps a
-`*fastmcp.Error` shows only that error's message. A failed tool, resource,
-or prompt shows a message that names it, such as `Error calling tool
-'stock'`, and any other error shows `Internal server error`; the server
-logs the original. Middleware sees the unmasked error, so a middleware
-that sends it elsewhere, such as to a log, decides whether to hide its
-details. A panic in a hook, a provider, or a custom method is an error
-like any other, and the server logs its stack.
+With `fastmcp.WithMaskErrorDetails`, the server masks the message once, after
+every middleware has seen the error. An error that wraps a `*fastmcp.Error`
+shows only that error's message. A failed tool, resource, or prompt shows a
+message that names it, such as `Error calling tool 'stock'`, and any other
+error shows `Internal server error`; the server logs the original at Error, or
+at Info when the caller cancelled the request or hung up, which is what made
+most such handlers fail. Middleware sees the unmasked error, so a middleware
+that sends it elsewhere, such as to a log, decides whether to hide its details.
+A panic in a hook, a provider, or a custom method is an error like any other,
+and the server logs its stack.
 
 A typed hook that returns neither a result nor an error, or a generic hook
 that returns the wrong result type for a method whose earlier middleware

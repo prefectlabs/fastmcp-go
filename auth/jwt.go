@@ -38,6 +38,10 @@ type JWTOptions struct {
 	// for another service passes, which the MCP specification forbids:
 	// NewJWTVerifier logs a warning. Set it to the server's resource URL.
 	Audience []string
+	// AnyAudience leaves out the warning about an empty Audience, for a
+	// caller that checks in another way whom a token is for, or gives a
+	// warning of its own. An Audience is still checked.
+	AnyAudience bool
 	// Algorithm is the one JWS algorithm tokens must use: HS256, HS384,
 	// HS512, RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512,
 	// EdDSA, or Ed25519. The default is RS256. A token whose alg header
@@ -63,8 +67,9 @@ type JWTOptions struct {
 	// fetches. Zero means 30 seconds, and a negative value fetches on every
 	// unknown key ID.
 	JWKSRefreshInterval time.Duration
-	// Logger receives the warning about a missing Audience. Nil means
-	// slog.Default().
+	// Logger receives the warning about a missing Audience, and a warning
+	// when the JWKS cannot be fetched, which refuses every token once the
+	// keys fetched before are an hour old. Nil means slog.Default().
 	Logger *slog.Logger
 }
 
@@ -112,7 +117,7 @@ func NewJWTVerifier(opts JWTOptions) (*JWTVerifier, error) {
 	if alg.kty == "oct" && slices.ContainsFunc(pemMarkers, func(m string) bool { return strings.Contains(opts.PublicKey, m) }) {
 		return nil, errors.New("auth: symmetric HS* algorithms require a shared secret, not a public key")
 	}
-	if len(opts.Audience) == 0 {
+	if len(opts.Audience) == 0 && !opts.AnyAudience {
 		logger := opts.Logger
 		if logger == nil {
 			logger = slog.Default()

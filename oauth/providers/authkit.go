@@ -64,7 +64,8 @@ func NewAuthKit(opts AuthKitOptions) (*AudienceBoundProvider, error) {
 			Algorithm:      "RS256",
 			RequiredScopes: opts.RequiredScopes,
 			HTTPClient:     opts.HTTPClient,
-			Logger:         slog.New(slog.DiscardHandler),
+			AnyAudience:    true,
+			Logger:         opts.Logger,
 		}))}
 		verifier = bound
 	}

@@ -1,9 +1,11 @@
 package fastmcp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"unicode"
 
@@ -57,7 +59,7 @@ func (f *failure) Unwrap() error { return f.err }
 // or "Internal server error" when there is no call to name; the server
 // logs err in those cases, when logHidden is true, so the details are not
 // lost.
-func (s *Server) visible(f *failure, err error, logHidden bool) error {
+func (s *Server) visible(ctx context.Context, f *failure, err error, logHidden bool) error {
 	if !s.cfg.maskErrors {
 		if _, shown := errors.AsType[*Error](err); !shown && f != nil && f.call.Method == "tools/call" && !errors.Is(err, ErrToolTimeout) {
 			return fmt.Errorf("%s: %w", maskedError(f.call).Error(), err)
@@ -69,15 +71,33 @@ func (s *Server) visible(f *failure, err error, logHidden bool) error {
 	}
 	if f == nil {
 		if logHidden {
-			s.logger().Error("fastmcp: an error hidden from the client", "error", err)
+			s.logger().Log(ctx, faultLevel(ctx), "fastmcp: an error hidden from the client", "error", err)
 		}
 		return &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "Internal server error"}
 	}
 	if logHidden {
-		s.logger().Error("handler error hidden from the client",
+		s.logger().Log(ctx, faultLevel(ctx), "handler error hidden from the client",
 			"method", f.call.Method, "name", f.call.Name, "error", err)
 	}
 	return maskedError(f.call)
+}
+
+// faultLevel returns the level at which to log an error of the request
+// that ctx belongs to: Info when the caller has hung up or cancelled the
+// request, which makes most handlers fail and is nobody's fault, and Error
+// otherwise. A handler's own timeout ends a context of its own, and not
+// ctx, and a server that is shutting down ends requests itself.
+func faultLevel(ctx context.Context) slog.Level {
+	stopping, _ := ctx.Value(stoppingKey{}).(<-chan struct{})
+	select {
+	case <-stopping:
+		return slog.LevelError
+	default:
+	}
+	if errors.Is(ctx.Err(), context.Canceled) && !errors.Is(context.Cause(ctx), errStdioCutOff) {
+		return slog.LevelInfo
+	}
+	return slog.LevelError
 }
 
 // maskedError returns the message Python FastMCP sends in place of a hidden

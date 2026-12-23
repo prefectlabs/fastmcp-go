@@ -461,7 +461,7 @@ func newOIDCVerifier(config *OIDCConfiguration, opts OIDCProxyOptions) (TokenVer
 		// proxy's options do not have, and not what setting Audience sends
 		// to the provider, so the proxy warns in its place.
 		cmp.Or(opts.Proxy.Logger, slog.Default()).Warn(noAudience)
-		jwtOpts.Logger = slog.New(slog.DiscardHandler)
+		jwtOpts.AnyAudience = true
 	}
 	return auth.NewJWTVerifier(jwtOpts)
 }

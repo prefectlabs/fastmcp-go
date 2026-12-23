@@ -367,10 +367,12 @@ func TestNewJWTVerifierWarnsWithoutAnAudience(t *testing.T) {
 	cases := []struct {
 		name     string
 		audience []string
+		any      bool
 		warnings int
 	}{
-		{"no audience", nil, 1},
-		{"an audience", []string{"https://mcp.example.com/mcp"}, 0},
+		{"no audience", nil, false, 1},
+		{"any audience", nil, true, 0},
+		{"an audience", []string{"https://mcp.example.com/mcp"}, false, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -380,7 +382,7 @@ func TestNewJWTVerifierWarnsWithoutAnAudience(t *testing.T) {
 
 			_, err := auth.NewJWTVerifier(auth.JWTOptions{
 				PublicKey: "a-shared-secret-of-32-bytes-long", Algorithm: "HS256",
-				Audience: tc.audience, Logger: logger,
+				Audience: tc.audience, AnyAudience: tc.any, Logger: logger,
 			})
 
 			if err != nil || strings.Count(logs.String(), "level=WARN") != tc.warnings {

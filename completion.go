@@ -172,7 +172,7 @@ func (s *Server) complete(ctx context.Context, req *mcp.CompleteRequest, next mc
 	}
 	completion, err := s.candidates(ctx, cr, registered)
 	if err != nil {
-		return nil, s.completionError(err, cr)
+		return nil, s.completionError(ctx, err, cr)
 	}
 	return &mcp.CompleteResult{Completion: capCompletion(completion)}, nil
 }
@@ -324,14 +324,14 @@ func (s *Server) requestOf(ctx context.Context, req *CompletionRequest) *request
 
 // completionError hides the details of a failed completion when the
 // server masks errors, except for an [*Error].
-func (s *Server) completionError(err error, req *CompletionRequest) error {
+func (s *Server) completionError(ctx context.Context, err error, req *CompletionRequest) error {
 	if !s.cfg.maskErrors {
 		return err
 	}
 	if shown, ok := errors.AsType[*Error](err); ok {
 		return shown
 	}
-	s.logger().Error("completion error hidden from the client", "argument", req.Argument, "error", err)
+	s.logger().Log(ctx, faultLevel(ctx), "completion error hidden from the client", "argument", req.Argument, "error", err)
 	return fmt.Errorf("Error completing argument '%s'", req.Argument)
 }
 

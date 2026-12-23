@@ -16,7 +16,7 @@ import (
 func (p *Provider) revoke(w http.ResponseWriter, r *http.Request) {
 	f, err := readForm(r)
 	if err != nil {
-		bodyFailed(w, err)
+		p.bodyFailed(w, r, err)
 		return
 	}
 	client, err := p.authenticateClient(r.Context(), r, f)
@@ -25,7 +25,7 @@ func (p *Provider) revoke(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusUnauthorized, tokenErrorBody{Error: "unauthorized_client", Description: message})
 			return
 		}
-		internalError(w)
+		p.internalError(w, r, err, secretsOf(r, f))
 		return
 	}
 	var errs fieldErrors
@@ -42,7 +42,7 @@ func (p *Provider) revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := p.revokeToken(r, client, token, hint); err != nil {
-		internalError(w)
+		p.internalError(w, r, err, secretsOf(r, f))
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")

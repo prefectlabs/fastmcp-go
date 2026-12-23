@@ -2,6 +2,7 @@ package fastmcp
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -40,7 +41,7 @@ func (quoteScopes) VerifyToken(context.Context, string) (*VerifiedToken, error) 
 func TestChallengesQuoteScopes(t *testing.T) {
 	t.Parallel()
 	provider := quoteScopes{BaseAuthProvider{Scopes: []string{`read", error="injected\`}}}
-	h := newBearer(provider, "", http.NotFoundHandler())
+	h := newBearer(provider, "", http.NotFoundHandler(), slog.New(slog.DiscardHandler))
 	cases := []struct {
 		name, authorization, want string
 	}{

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"slices"
 
 	fastmcp "github.com/prefectlabs/fastmcp-go"
@@ -45,7 +44,7 @@ func NewAWSCognitoTokenVerifier(opts AWSCognitoVerifierOptions) (*AWSCognitoToke
 	if len(opts.ClientIDs) > 0 {
 		// The verifier's warning about a missing audience would be wrong
 		// here, since client_id stands in for it.
-		jwtOpts.Logger = slog.New(slog.DiscardHandler)
+		jwtOpts.AnyAudience = true
 	}
 	jwt, err := auth.NewJWTVerifier(jwtOpts)
 	if err != nil {

@@ -453,6 +453,7 @@ func (p *Proxy) providerOptions() Options {
 		RequiredScopes:           p.opts.RequiredScopes,
 		UnknownClientHelp:        true,
 		TokenEndpointAuthMethods: []string{authMethodNone},
+		Logger:                   p.logger,
 	}
 	if config := p.opts.IdentityAssertion; config != nil {
 		opts.IdentityAssertion = true

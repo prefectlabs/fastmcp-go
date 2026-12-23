@@ -318,7 +318,7 @@ func (s *Server) endpoint(auth *authSetup, limit int64) http.Handler {
 	), s.pushTimeout()))
 	h = methods(s.posted(h, limit))
 	if auth != nil {
-		h = newBearer(auth.provider, auth.metadataURL, h)
+		h = newBearer(auth.provider, auth.metadataURL, h, s.logger())
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, s.stopWithHTTPServer(r))
