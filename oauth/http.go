@@ -6,14 +6,24 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-// maxBodySize caps a request body, as the MCP SDK's
-// RequestBodyLimitMiddleware does, at 4 MiB.
-const maxBodySize = 4 << 20
+// maxBodySize caps a request body. Every one of these routes answers
+// requests that carry no credentials, or reads the body to find them, so
+// anyone can make the server hold this much for each connection. The MCP
+// SDK's RequestBodyLimitMiddleware allows 4 MiB.
+//
+// 64 KiB leaves room for all that a client sends: a registration, whose
+// metadata is a few hundred bytes, or a few kilobytes with a key set; a
+// token request, whose largest members are a client assertion and an
+// ID-JAG, each a JWT of a few kilobytes; and the authorization, revocation,
+// and consent forms, whose redirect URIs are at most
+// [maxRedirectURILength].
+const maxBodySize = 64 << 10
 
 // form holds request parameters as Starlette reads them: the last value of
 // a repeated name wins.
@@ -51,12 +61,12 @@ func parseQuery(s string) form {
 // errBodyTooLarge is a body over maxBodySize.
 var errBodyTooLarge = errors.New("oauth: request body too large")
 
-// readBody reads the whole body, up to limit bytes.
-func readBody(r *http.Request, limit int64) ([]byte, error) {
-	if r.ContentLength > limit {
+// readBody reads the whole body, up to maxBodySize bytes.
+func readBody(r *http.Request) ([]byte, error) {
+	if r.ContentLength > maxBodySize {
 		return nil, errBodyTooLarge
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxBodySize+1))
 	// A server serving these routes may set a lower limit of its own, as
 	// fastmcp.MaxRequestBodyBytes does, which ends the read with an
 	// *http.MaxBytesError.
@@ -66,7 +76,7 @@ func readBody(r *http.Request, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(body)) > limit {
+	if len(body) > maxBodySize {
 		return nil, errBodyTooLarge
 	}
 	return body, nil
@@ -80,7 +90,7 @@ func readForm(r *http.Request) (form, error) {
 	mediaType, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	switch mediaType {
 	case "application/x-www-form-urlencoded":
-		body, err := readBody(r, maxBodySize)
+		body, err := readBody(r)
 		if err != nil {
 			return nil, err
 		}
@@ -103,7 +113,7 @@ func readMultipart(r *http.Request, boundary string) (form, error) {
 	if boundary == "" {
 		return nil, multipartError("Missing boundary in multipart.")
 	}
-	body, err := readBody(r, maxBodySize)
+	body, err := readBody(r)
 	if err != nil {
 		return nil, err
 	}
@@ -238,6 +248,9 @@ func bodyFailed(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errBodyTooLarge):
 		tooLarge(w)
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		// fastmcp.RequestBodyTimeout passed, or the server's own limit.
+		plainText(w, http.StatusRequestTimeout, "Request body took too long to arrive")
 	case errors.As(err, &multipartErr):
 		plainText(w, http.StatusBadRequest, multipartErr.Error())
 	default:

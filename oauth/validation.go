@@ -61,7 +61,7 @@ func checkURL(errs *fieldErrors, loc, raw string, preserveEmptyPath bool) (strin
 }
 
 // maxRedirectURILength caps a redirect URI, in bytes. Anyone can send one
-// up to the 4 MiB body limit, and reading it, and matching it against the
+// up to the 64 KiB body limit, and reading it, and matching it against the
 // patterns a client's document lists, costs time in proportion to its
 // length, so a longer one is refused before it is read. Real redirect URIs
 // are far shorter. Python FastMCP has no cap.

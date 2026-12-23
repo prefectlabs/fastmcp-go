@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"time"
 
 	fastmcp "github.com/prefectlabs/fastmcp-go"
 )
@@ -108,6 +109,27 @@ func ExampleServer_Routes() {
 	body, _ := io.ReadAll(resp.Body)
 	fmt.Println(resp.StatusCode, string(body))
 	// Output: 200 ok
+}
+
+func ExampleRequestBodyTimeout() {
+	s := fastmcp.New("bookings")
+	web := httptest.NewServer(s.Handler(fastmcp.RequestBodyTimeout(50 * time.Millisecond)))
+	defer web.Close()
+
+	// The body starts and never ends.
+	body, unfinished := io.Pipe()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, web.URL, io.MultiReader(strings.NewReader("{"), body))
+	if err != nil {
+		panic(err)
+	}
+	resp, err := web.Client().Do(req)
+	if err != nil {
+		panic(err)
+	}
+	_ = unfinished.Close()
+	_ = resp.Body.Close()
+	fmt.Println(resp.StatusCode)
+	// Output: 408
 }
 
 func ExampleMaxRequestBodyBytes() {

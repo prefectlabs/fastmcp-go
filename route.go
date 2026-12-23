@@ -50,7 +50,7 @@ func PublicRoute() RouteOption {
 // endpoint's Host and Origin checks, so a browser page on another origin
 // cannot send it requests; [PublicRoute] relaxes that for reading. Its
 // request body is limited as the endpoint's is; see
-// [MaxRequestBodyBytes].
+// [MaxRequestBodyBytes] and [RequestBodyTimeout].
 //
 // handler answers every method; check r.Method to refuse one. The path is
 // matched exactly, and must start with /. It is not a [http.ServeMux]
@@ -155,16 +155,16 @@ func (s *Server) customRoutes() []customRoute {
 //	mux.Handle("/", routes)
 //
 // Each route gets the Host and Origin checks that Run gives it, and the
-// body limit of [MaxRequestBodyBytes]. Routes returns an error when a route
-// has the endpoint's path, its card's, or an auth route's, or when the
-// card's configuration cannot make a valid card.
+// limits of [MaxRequestBodyBytes] and [RequestBodyTimeout]. Routes returns
+// an error when a route has the endpoint's path, its card's, or an auth
+// route's, or when the card's configuration cannot make a valid card.
 func (s *Server) Routes(opts ...HandlerOption) (http.Handler, error) {
 	hc := newHandlerConfig(append(s.serverHandlerOptions(), opts...))
 	routes, err := s.sideRoutes(hc, hc.authSetup())
 	if err != nil {
 		return nil, err
 	}
-	return hc.guardedBy(routeTable(routes, nil), true), nil
+	return hc.timed(hc.guardedBy(routeTable(routes, nil), true)), nil
 }
 
 // sideRoutes returns every route served beside the endpoint that hc

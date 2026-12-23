@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -45,6 +46,9 @@ type handlerConfig struct {
 	// maxBody is the most bytes of request body the server reads, or 0
 	// for the default.
 	maxBody int64
+	// bodyTimeout is how long a request body may take to arrive, or 0 for
+	// the default.
+	bodyTimeout time.Duration
 }
 
 func newHandlerConfig(opts []HandlerOption) handlerConfig {
@@ -112,7 +116,7 @@ func HostOriginProtection(enabled bool) HandlerOption {
 	}
 }
 
-// Auth makes the handler require a bearer token on POST and DELETE, which
+// Auth makes the handler require a bearer token, whatever the method, which
 // provider verifies, as Python FastMCP's auth= does. A request without one
 // gets 401 with a WWW-Authenticate challenge that names the scopes to ask
 // for and, when provider serves protected resource metadata, its URL; an
@@ -173,7 +177,7 @@ func (c handlerConfig) bodyLimit() int64 {
 //	mux.Handle("/mcp", s.Handler(fastmcp.Auth(provider)))
 //	mux.Handle("/.well-known/", fastmcp.AuthRoutes(provider, "/mcp"))
 func AuthRoutes(provider AuthProvider, mcpPath string) http.Handler {
-	return routeTable(provider.Routes(mcpPath), nil)
+	return handlerConfig{}.timed(routeTable(provider.Routes(mcpPath), nil))
 }
 
 // routeTable serves each route at its exact path, endpoint first, and 404
@@ -260,9 +264,8 @@ func (c handlerConfig) mcpPath() string {
 // https, so list your own https origin with [AllowedOrigins].
 // [HostOriginProtection] with false turns every check off.
 //
-// After the Host and Origin checks, the handler answers methods other
-// than POST and DELETE with 405. With [WithAuth] or [Auth], it then
-// requires a bearer token for POST and DELETE.
+// After the Host and Origin checks, and with [WithAuth] or [Auth] the
+// bearer token check, the handler answers methods other than POST with 405.
 //
 // When the server has a random request state secret, Handler logs a
 // warning, because another replica behind the same URL could not unseal the
@@ -274,7 +277,7 @@ func (c handlerConfig) mcpPath() string {
 // [Server.Run] does both.
 func (s *Server) Handler(opts ...HandlerOption) http.Handler {
 	cfg := newHandlerConfig(append(s.serverHandlerOptions(), opts...))
-	return cfg.guarded(s.endpoint(cfg.authSetup(), cfg.bodyLimit()))
+	return cfg.timed(cfg.guarded(s.endpoint(cfg.authSetup(), cfg.bodyLimit())))
 }
 
 // serverHandlerOptions returns the handler options that server options
@@ -289,10 +292,12 @@ func (s *Server) serverHandlerOptions() []HandlerOption {
 // endpoint returns the MCP endpoint, behind the bearer check when auth is
 // set, reading at most limit bytes of each request body.
 //
-// Python's stateless endpoint routes POST and DELETE alone, and Starlette
-// answers any other method with 405 before the bearer check, so this does
-// too. A stateless endpoint has no session for a DELETE to end, so go-sdk
-// answers one with 405 too, and both name POST as the only method allowed.
+// The bearer check comes first, for every method, so that a client that
+// opens with a GET learns from the 401 where to get a token. Python FastMCP
+// answers so in its default mode; its stateless mode, which this endpoint
+// otherwise matches, answers a method it does not serve with 405 first. A
+// stateless endpoint has no session for a DELETE to end, so go-sdk answers
+// one with 405, and every 405 names POST as the only method allowed.
 func (s *Server) endpoint(auth *authSetup, limit int64) http.Handler {
 	s.markServing()
 	if s.randomStateKey() {
@@ -311,17 +316,25 @@ func (s *Server) endpoint(auth *authSetup, limit int64) http.Handler {
 			MaxRequestBodyBytes: limit,
 		},
 	), s.pushTimeout()))
-	h = s.posted(h, limit)
+	h = methods(s.posted(h, limit))
 	if auth != nil {
 		h = newBearer(auth.provider, auth.metadataURL, h)
 	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(w, s.stopWithHTTPServer(r))
+	})
+}
+
+// methods answers every method but POST and DELETE with 405, and passes
+// those to h.
+func methods(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost && r.Method != http.MethodDelete {
 			w.Header().Set("Allow", http.MethodPost)
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		h.ServeHTTP(w, s.stopWithHTTPServer(r))
+		h.ServeHTTP(w, r)
 	})
 }
 

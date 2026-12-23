@@ -21,7 +21,7 @@ func TestReadBodyRefusesADeclaredLengthOverTheLimit(t *testing.T) {
 	t.Parallel()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(""))
 	req.ContentLength = maxBodySize + 1
-	if _, err := readBody(req, maxBodySize); !errors.Is(err, errBodyTooLarge) {
+	if _, err := readBody(req); !errors.Is(err, errBodyTooLarge) {
 		t.Errorf("readBody = %v", err)
 	}
 }

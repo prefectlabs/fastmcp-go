@@ -328,6 +328,14 @@ type OIDCProxyOptions struct {
 	// sent as the audience parameter to its authorization and token
 	// endpoints, under the extra parameters, and the default verifier
 	// checks it.
+	//
+	// When it is empty, the default verifier checks no audience, as in
+	// Python, so the proxy accepts access tokens the provider issued for
+	// any resource, and NewOIDCProxy logs a warning. For a provider that
+	// takes no audience parameter, such as one whose access tokens name the
+	// client ID, leave it empty and set the audience in NewTokenVerifier,
+	// which sends the provider nothing. With VerifyIDToken the verifier
+	// checks the ID token's audience whatever this is.
 	Audience string
 	// Algorithm and RequiredScopes configure the default verifier. They
 	// cannot be combined with Proxy.TokenVerifier.
@@ -448,8 +456,21 @@ func newOIDCVerifier(config *OIDCConfiguration, opts OIDCProxyOptions) (TokenVer
 	if templatedIssuer(config.Issuer) {
 		return nil, fmt.Errorf("oauth: the OIDC configuration's issuer %q stands for many tenants; set NewTokenVerifier, or Proxy.TokenVerifier, to a verifier that names the issuers of the tenants to accept", config.Issuer)
 	}
+	if len(jwtOpts.Audience) == 0 {
+		// The verifier's own warning names JWTOptions.Audience, which this
+		// proxy's options do not have, and not what setting Audience sends
+		// to the provider, so the proxy warns in its place.
+		cmp.Or(opts.Proxy.Logger, slog.Default()).Warn(noAudience)
+		jwtOpts.Logger = slog.New(slog.DiscardHandler)
+	}
 	return auth.NewJWTVerifier(jwtOpts)
 }
+
+// noAudience warns that the default verifier checks no audience.
+const noAudience = "OIDCProxy has no Audience, so it accepts access tokens the provider issued for any resource. " +
+	"Set OIDCProxyOptions.Audience to the audience they name, which also sends it to the provider as the audience parameter. " +
+	"If the provider does not take that parameter, or its tokens name the client ID, " +
+	"leave Audience empty and check the tokens' audience with OIDCProxyOptions.NewTokenVerifier."
 
 // templatedIssuer reports whether a path segment of issuer is a template
 // in braces, which the issuer check lets stand for any one segment.

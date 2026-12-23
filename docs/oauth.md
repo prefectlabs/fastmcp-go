@@ -338,7 +338,8 @@ func ExampleNewProxy() {
 	_ = server // server.Run serves the MCP endpoint and the proxy's routes.
 	fmt.Println(proxy.Issuer())
 	// Output: https://mcp.example.com/
-}```
+}
+```
 
 A login runs like this:
 
@@ -412,7 +413,8 @@ func ExampleProxyOptions() {
 	})
 	fmt.Println(err)
 	// Output: <nil>
-}```
+}
+```
 
 ### Refresh tokens and revocation
 
@@ -516,7 +518,8 @@ func ExampleConsentPage() {
 	// /.well-known/oauth-protected-resource/mcp
 	// /auth/callback
 	// /consent
-}```
+}
+```
 
 The patterns apply to clients resolved from a client ID metadata document
 too, whatever the `CIMD` manager allows.
@@ -589,7 +592,8 @@ func ExampleIdentityAssertion() {
 		fmt.Println(metadata.GrantTypes)
 	}
 	// Output: [authorization_code refresh_token urn:ietf:params:oauth:grant-type:jwt-bearer]
-}```
+}
+```
 
 Every client the proxy registers is public, and SEP-990 allows the grant
 only to confidential clients: anyone can present a public client's ID, so
@@ -647,6 +651,54 @@ Its default verifier checks the provider's JWTs against its JWKS and
 `Audience`, which is also sent to the authorization and token endpoints.
 `VerifyIDToken` verifies the ID token in place of an opaque access token.
 
+What to set `Audience` to depends on what the provider's access tokens name
+in `aud`:
+
+- An API or resource you registered with the provider, which it asks for by
+  an `audience` parameter: set `Audience` to its identifier.
+- The client ID, or any audience the provider gives without being asked:
+  leave `Audience` empty, so the provider is not sent a parameter it may
+  refuse, and set the audience in `NewTokenVerifier`, as below.
+- Nothing, because the access tokens are opaque: set `VerifyIDToken`, which
+  checks that the ID token names the client ID.
+
+With none of these, the proxy accepts access tokens the provider issued for
+any resource, as Python FastMCP does, and `NewOIDCProxy` logs a warning.
+MCP clients never present the provider's tokens: they hold tokens the proxy
+issued for this server. The check is on what the provider handed the proxy
+when a user signed in.
+
+```go
+func ExampleOIDCProxyOptions_clientIDAudience() {
+	idp := authtest.New()
+	defer idp.Close()
+
+	const clientID = "notes-server"
+	proxy, err := oauth.NewOIDCProxy(context.Background(), oauth.OIDCProxyOptions{
+		ConfigURL: idp.ConfigurationURL(),
+		// The provider's access tokens name the client ID, and it takes no
+		// audience parameter, so only the verifier gets the audience.
+		NewTokenVerifier: func(_ *oauth.OIDCConfiguration, opts auth.JWTOptions) (oauth.TokenVerifier, error) {
+			opts.Audience = []string{clientID}
+			return auth.NewJWTVerifier(opts)
+		},
+		Proxy: oauth.ProxyOptions{
+			UpstreamClientID:          clientID,
+			UpstreamClientSecret:      "notes-server-secret",
+			BaseURL:                   "http://localhost:8000",
+			AllowedClientRedirectURIs: []string{"http://localhost:*"},
+			Store:                     store.NewMemory(),
+			Consent:                   oauth.ConsentDisabled,
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(proxy.Configuration.Issuer == idp.URL)
+	// Output: true
+}
+```
+
 A multi-tenant issuer such as Azure's stands for every tenant's, and each
 token names its own tenant's issuer, never the template, so the default
 verifier would refuse them all, and accepting any tenant would let in
@@ -687,7 +739,8 @@ func ExampleNewOIDCProxy() {
 	// /revoke
 	// /.well-known/oauth-protected-resource/mcp
 	// /auth/callback
-}```
+}
+```
 
 ## Running it
 
@@ -699,8 +752,12 @@ on another origin must be listed with `fastmcp.AllowedOrigins`. With your
 own mux, serve `Provider.Routes` and the MCP handler; see
 [Running](running.md).
 
-Every endpoint refuses a body over 4 MiB with 413, and every response that
-carries a code, token, or secret has `Cache-Control: no-store`.
+Every endpoint refuses a body over 64 KiB with 413, because anyone can send
+one without signing in. Registrations, token requests with client
+assertions, and consent forms are a few kilobytes. A body that takes longer
+to arrive than [the server allows](running.md#request-body-timeout) gets 408.
+Every response that carries a code, token, or secret has
+`Cache-Control: no-store`.
 
 Each token is bound to the server's resource URL, the RFC 8707 `resource`
 its protected resource metadata names. An authorization request that names
@@ -711,8 +768,8 @@ compared with the scheme and host lowercase and without a trailing slash.
 
 ## Where Go and Python differ
 
-- Bodies over 4 MiB are refused on every endpoint. Python's token endpoint
-  has no limit.
+- Bodies over 64 KiB are refused on every endpoint. Python's limit is 4 MiB,
+  and its token endpoint has none.
 - A redirect URI or client URL with a host that is not ASCII is refused.
   Python converts it with IDNA.
 - A JSON body that does not parse gets pydantic's error text only when the

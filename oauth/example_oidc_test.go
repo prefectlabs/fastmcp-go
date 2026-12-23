@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	fastmcp "github.com/prefectlabs/fastmcp-go"
+	"github.com/prefectlabs/fastmcp-go/auth"
 	"github.com/prefectlabs/fastmcp-go/auth/authtest"
 	"github.com/prefectlabs/fastmcp-go/oauth"
 	"github.com/prefectlabs/fastmcp-go/store"
@@ -100,6 +101,35 @@ func ExampleOIDCProxyOptions() {
 	// Output:
 	// [openid]
 	// [openid email profile]
+}
+
+func ExampleOIDCProxyOptions_clientIDAudience() {
+	idp := authtest.New()
+	defer idp.Close()
+
+	const clientID = "notes-server"
+	proxy, err := oauth.NewOIDCProxy(context.Background(), oauth.OIDCProxyOptions{
+		ConfigURL: idp.ConfigurationURL(),
+		// The provider's access tokens name the client ID, and it takes no
+		// audience parameter, so only the verifier gets the audience.
+		NewTokenVerifier: func(_ *oauth.OIDCConfiguration, opts auth.JWTOptions) (oauth.TokenVerifier, error) {
+			opts.Audience = []string{clientID}
+			return auth.NewJWTVerifier(opts)
+		},
+		Proxy: oauth.ProxyOptions{
+			UpstreamClientID:          clientID,
+			UpstreamClientSecret:      "notes-server-secret",
+			BaseURL:                   "http://localhost:8000",
+			AllowedClientRedirectURIs: []string{"http://localhost:*"},
+			Store:                     store.NewMemory(),
+			Consent:                   oauth.ConsentDisabled,
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(proxy.Configuration.Issuer == idp.URL)
+	// Output: true
 }
 
 func ExampleOIDCProxy() {

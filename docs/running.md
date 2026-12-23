@@ -270,9 +270,9 @@ an auth provider's routes, and answers 404 Not Found on every other path.
 The server is stateless: each request stands alone, with no session to
 keep, so any replica can answer any request. The endpoint serves POST
 alone. It answers every other method with 405 Method Not Allowed and
-`Allow: POST`, before it checks a bearer token, except DELETE, which goes
-through the bearer check first, as in Python FastMCP, and then gets the
-same 405, because a stateless server has no session to end.
+`Allow: POST`, DELETE included, because a stateless server has no session to
+end. A server with an [auth provider](auth.md) checks the bearer token
+first, whatever the method.
 
 The default address is the loopback interface, so a server you start on
 your laptop is not reachable from the network. Set `FASTMCP_HOST=0.0.0.0`
@@ -519,6 +519,50 @@ func ExampleMaxRequestBodyBytes() {
 	// Output: 413
 }
 ```
+
+An auth provider's routes may read less: those of the `oauth` package read
+at most 64 KiB, whatever `MaxRequestBodyBytes` allows.
+
+### Request body timeout
+
+A client has 10 seconds to send a request's headers to `Run`, and then 30
+seconds to send its body, so a client that never finishes one cannot hold
+the connection and what the server has read. The endpoint answers a late
+body with 408 Request Timeout and closes the connection. A route's handler
+gets an error that wraps `os.ErrDeadlineExceeded` when it reads one. The
+time ends with the body, so it cuts off neither a slow tool call nor an open
+`subscriptions/listen` stream. `fastmcp.RequestBodyTimeout` changes it; raise
+it when you raise `MaxRequestBodyBytes`:
+
+```go
+func ExampleRequestBodyTimeout() {
+	s := fastmcp.New("bookings")
+	web := httptest.NewServer(s.Handler(fastmcp.RequestBodyTimeout(50 * time.Millisecond)))
+	defer web.Close()
+
+	// The body starts and never ends.
+	body, unfinished := io.Pipe()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, web.URL, io.MultiReader(strings.NewReader("{"), body))
+	if err != nil {
+		panic(err)
+	}
+	resp, err := web.Client().Do(req)
+	if err != nil {
+		panic(err)
+	}
+	_ = unfinished.Close()
+	_ = resp.Body.Close()
+	fmt.Println(resp.StatusCode)
+	// Output: 408
+}
+```
+
+`Server.Handler` and `Server.Routes` apply the same limit in a program that
+serves them itself, and `AuthRoutes` applies the default. They leave it to
+the program's `http.Server` when that has a `ReadTimeout`. The limit needs a
+`http.ResponseWriter` that takes a read deadline, as net/http's do over
+HTTP/1 and HTTP/2; middleware that wraps the writer keeps it by having an
+`Unwrap` method.
 
 ### Shutting down
 

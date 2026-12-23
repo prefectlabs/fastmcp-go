@@ -12,6 +12,14 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
 
 ### Security
 
+- The `oauth` routes read at most 64 KiB of a request body, down from 4 MiB,
+  since they read it before they know the caller.
+
+- A request body must arrive within 30 seconds, which `RequestBodyTimeout`
+  changes, on the server `Run` starts and in `Server.Handler`,
+  `Server.Routes`, and `AuthRoutes`. A late one gets 408. Slow calls and open
+  `subscriptions/listen` streams are not cut off.
+
 - A `ProxyCommand` backend's log message is forwarded only while exactly one
   request is in progress on its connection, and not after a request that ended
   with no answer until a later one is answered, so overlapping and cancelled
@@ -28,6 +36,14 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
 
 - The first request after a `ProxyCommand` program exits while idle starts
   the program again and succeeds, in place of failing.
+
+- With auth, the MCP endpoint checks the bearer token before the method, so a
+  GET without a valid token gets 401 with the `WWW-Authenticate` challenge,
+  not 405.
+
+- `NewOIDCProxy` without an `Audience` logs a warning of its own, which says
+  what setting `Audience` sends to the provider and how to check the audience
+  without that.
 
 - Skill discovery and file reads now walk deeply nested folders without
   growing the call stack at each level.
@@ -333,10 +349,9 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
   A value that is not true or false, or an empty one, makes `New` panic.
 - Over HTTP, the notifications a client POSTs reach middleware's
   `OnNotification` after the endpoint's checks and its 202. Methods other
-  than POST get 405 with `Allow: POST`, all but DELETE before the bearer
-  check, and a header that does not match a mounted or provided tool's
-  `Mcp-Param-*` value gets 400 unless middleware answers the call
-  otherwise.
+  than POST get 405 with `Allow: POST`, after the bearer check, and a header
+  that does not match a mounted or provided tool's `Mcp-Param-*` value gets
+  400 unless middleware answers the call otherwise.
 - `Run` and `Shutdown` wait for the handlers of routes, as for the MCP
   endpoint's.
 - `ShutdownTimeout` defaults to 30 seconds, and `Run` ends open

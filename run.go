@@ -239,9 +239,10 @@ func (s *Server) runHTTP(ctx context.Context, cfg runConfig, path string) error 
 		// middleware around the whole app. The MCP endpoint and every
 		// route, except a GET, HEAD, or OPTIONS request for a public one,
 		// add the spec's check that an Origin names the Host.
-		Handler: hc.guardedBy(routeTable(routes, &AuthRoute{Path: path, Handler: hc.guarded(s.endpoint(auth, hc.bodyLimit()))}), true),
+		Handler: hc.timed(hc.guardedBy(routeTable(routes, &AuthRoute{Path: path, Handler: hc.guarded(s.endpoint(auth, hc.bodyLimit()))}), true)),
 		// Bounds how long a client may take to send its headers, so a
-		// slow client cannot hold a connection open forever.
+		// slow client cannot hold a connection open forever. The handler
+		// bounds the body.
 		ReadHeaderTimeout: 10 * time.Second,
 		// Each request's context carries stopping, which ends its
 		// subscriptions/listen, if it is one, when shutdown starts.

@@ -23,9 +23,6 @@ func registrationError(w http.ResponseWriter, description string) {
 	writeJSON(w, http.StatusBadRequest, registrationErrorBody{Error: "invalid_client_metadata", Description: description})
 }
 
-// maxRegistrationSize caps a registration request's body.
-const maxRegistrationSize = 64 << 10
-
 // authMethods are the token_endpoint_auth_method values a registration
 // may ask for.
 var authMethods = []string{"none", "client_secret_post", "client_secret_basic", "private_key_jwt"}
@@ -34,10 +31,9 @@ var authMethods = []string{"none", "client_secret_post", "client_secret_basic", 
 // RegistrationHandler does: it checks the metadata, issues a client ID and,
 // unless the client asks for none, a secret, and stores the client.
 //
-// Unlike the SDK, it reads at most 64 KiB, which is far more than any
-// client's metadata, since anyone may register and each client is kept;
-// and it drops jwks and jwks_uri, which it never reads, so a client cannot
-// make it keep a large key set.
+// Unlike the SDK, it drops jwks and jwks_uri, which it never reads, since
+// anyone may register and each client is kept, so a client cannot make it
+// keep a large key set.
 //
 // Also unlike the SDK, each redirect URI must suit the client's
 // application_type, by [RedirectAllowedForApplicationType], as the MCP
@@ -45,7 +41,7 @@ var authMethods = []string{"none", "client_secret_post", "client_secret_basic", 
 // refuses javascript:, data:, file:, and vbscript: URIs, which no
 // legitimate client uses, and http on a host other than loopback.
 func (p *Provider) register(w http.ResponseWriter, r *http.Request) {
-	body, err := readBody(r, maxRegistrationSize)
+	body, err := readBody(r)
 	if err != nil {
 		bodyFailed(w, err)
 		return

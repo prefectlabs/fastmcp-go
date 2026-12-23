@@ -16,33 +16,42 @@ import (
 	fastmcp "github.com/prefectlabs/fastmcp-go"
 )
 
-func TestTheEndpointAnswersOtherMethodsWith405BeforeTheBearerCheck(t *testing.T) {
+func TestTheEndpointChecksTheTokenBeforeTheMethod(t *testing.T) {
 	t.Parallel()
 	web := httptest.NewServer(whoamiServer().Handler(fastmcp.Auth(notesTokens())))
 	t.Cleanup(web.Close)
-	cases := map[string]int{
-		http.MethodGet:     http.StatusMethodNotAllowed,
-		http.MethodPut:     http.StatusMethodNotAllowed,
-		http.MethodPatch:   http.StatusMethodNotAllowed,
-		http.MethodHead:    http.StatusMethodNotAllowed,
-		http.MethodOptions: http.StatusMethodNotAllowed,
-		http.MethodDelete:  http.StatusUnauthorized,
-		http.MethodPost:    http.StatusUnauthorized,
+	const metadata = `resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/mcp"`
+	tokens := map[string]struct {
+		authorization string
+		status        int
+		allow         string
+		challenge     string
+	}{
+		"no token":      {"", http.StatusUnauthorized, "", `Bearer scope="notes:read", ` + metadata},
+		"a stale token": {"Bearer stale", http.StatusUnauthorized, "", `Bearer error="invalid_token", `},
+		"a narrow one":  {"Bearer narrow", http.StatusForbidden, "", `Bearer error="insufficient_scope", `},
+		"a valid one":   {"Bearer good", http.StatusMethodNotAllowed, "POST", ""},
 	}
-	for method, want := range cases {
-		t.Run(method, func(t *testing.T) {
-			t.Parallel()
-			req, err := http.NewRequestWithContext(t.Context(), method, web.URL, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+	for name, c := range tokens {
+		for _, method := range []string{
+			http.MethodGet, http.MethodHead, http.MethodPut, http.MethodPatch, http.MethodOptions, http.MethodDelete,
+		} {
+			t.Run(name+"/"+method, func(t *testing.T) {
+				t.Parallel()
+				header := http.Header{}
+				if c.authorization != "" {
+					header.Set("Authorization", c.authorization)
+				}
 
-			got := send(t, req)
+				got := request(t, method, web.URL, "", header)
 
-			if got.StatusCode != want || want == http.StatusMethodNotAllowed && got.Header.Get("Allow") != "POST" {
-				t.Fatalf("got %d, Allow %q", got.StatusCode, got.Header.Get("Allow"))
-			}
-		})
+				challenge := got.Header.Get("WWW-Authenticate")
+				if got.StatusCode != c.status || got.Header.Get("Allow") != c.allow ||
+					!strings.HasPrefix(challenge, c.challenge) || (challenge == "") != (c.challenge == "") {
+					t.Fatalf("got %d, Allow %q, WWW-Authenticate %q", got.StatusCode, got.Header.Get("Allow"), challenge)
+				}
+			})
+		}
 	}
 }
 

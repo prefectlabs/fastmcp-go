@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -16,7 +17,8 @@ import (
 // posted returns h with each POST's body read whole, at most limit bytes
 // of it, so that the endpoint can see what it holds before the SDK does:
 //
-//   - A body over the limit gets 413, as go-sdk answers one.
+//   - A body over the limit gets 413, as go-sdk answers one, and one that
+//     takes longer than the body timeout to arrive gets 408.
 //   - A tools/call that the routing refuses with an HTTP status of its
 //     own, such as a provider tool's header mismatch, which is 400, gets
 //     that status (see statusSlot).
@@ -32,6 +34,10 @@ func (s *Server) posted(h http.Handler, limit int64) http.Handler {
 		if err != nil {
 			if mbe, ok := errors.AsType[*http.MaxBytesError](err); ok {
 				http.Error(w, fmt.Sprintf("request body exceeds %d bytes", mbe.Limit), http.StatusRequestEntityTooLarge)
+				return
+			}
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				http.Error(w, "request body took too long to arrive", http.StatusRequestTimeout)
 				return
 			}
 			http.Error(w, "failed to read body", http.StatusBadRequest)

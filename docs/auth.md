@@ -23,10 +23,12 @@ with a valid token may see and use, see [Auth checks](auth-checks.md).
 ## Requiring a token
 
 Give the server a provider with `fastmcp.WithAuth`, as Python FastMCP's
-`FastMCP(auth=...)` does. Both `Handler` and `Run` check tokens on POST and
-DELETE at the MCP endpoint. Other methods get 405 before the token check.
-A POST or DELETE without a valid token gets 401. Even with a valid token,
-DELETE gets 405 because the server has no session to end.
+`FastMCP(auth=...)` does. Both `Handler` and `Run` check the token of every
+request to the MCP endpoint, before its method and before they read its
+body. A request without a valid token gets 401 with the
+`WWW-Authenticate` challenge that tells a client where to get one, so a
+client may start with a GET. With a valid token, every method but POST gets
+405, because the server is stateless.
 
 In a handler, `fastmcp.AccessToken` returns what the provider learned from
 the token.

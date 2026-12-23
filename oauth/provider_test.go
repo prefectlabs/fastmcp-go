@@ -6,10 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -331,17 +333,60 @@ func TestVerifyToken(t *testing.T) {
 
 func TestBodiesOverTheLimitAreRefused(t *testing.T) {
 	t.Parallel()
+	const limit = 64 << 10
+	s := newTestServer(t, newScriptedBackend(), oauth.Options{ClientRegistration: oauth.ClientRegistrationOptions{Enabled: true}, Revocation: true})
+	const formType, multipart = "application/x-www-form-urlencoded", "multipart/form-data; boundary=b"
+	cases := map[string]struct {
+		contentType string
+		size        int
+		declared    bool
+		refused     bool
+	}{
+		"at the limit":               {formType, limit, true, false},
+		"a longer declared length":   {formType, limit + 1, true, true},
+		"a longer streamed body":     {formType, limit + 1, false, true},
+		"a multipart body too long":  {multipart, limit + 1, false, true},
+		"a multipart body that fits": {multipart, limit, false, false},
+	}
+	for name, c := range cases {
+		for _, path := range []string{"/authorize", "/token", "/register", "/revoke"} {
+			t.Run(name+path, func(t *testing.T) {
+				t.Parallel()
+				var body io.Reader = strings.NewReader("x=" + strings.Repeat("a", c.size-2))
+				if !c.declared {
+					body = io.MultiReader(body)
+				}
+
+				rec := s.do(http.MethodPost, path, body, "Content-Type", c.contentType)
+
+				if (rec.Code == http.StatusRequestEntityTooLarge) != c.refused {
+					t.Errorf("got %d %q", rec.Code, rec.Body)
+				}
+			})
+		}
+	}
+}
+
+// lateReader fails as a connection's read does once its deadline passes.
+type lateReader struct{}
+
+func (lateReader) Read([]byte) (int, error) {
+	return 0, fmt.Errorf("read tcp: %w", os.ErrDeadlineExceeded)
+}
+
+func TestLateBodiesTimeOut(t *testing.T) {
+	t.Parallel()
 	s := newTestServer(t, newScriptedBackend(), oauth.Options{ClientRegistration: oauth.ClientRegistrationOptions{Enabled: true}, Revocation: true})
 	for _, path := range []string{"/authorize", "/token", "/register", "/revoke"} {
-		// A declared length over the limit is refused before the body
-		// is read.
-		big := s.do(http.MethodPost, path, url.Values{"x": {strings.Repeat("a", 4<<20)}})
-		// A body without a declared length is refused once it passes
-		// the limit.
-		streamed := s.do(http.MethodPost, path, io.MultiReader(strings.NewReader("x="), strings.NewReader(strings.Repeat("a", 4<<20))), "Content-Type", "application/x-www-form-urlencoded")
-		if big.Code != http.StatusRequestEntityTooLarge || streamed.Code != http.StatusRequestEntityTooLarge {
-			t.Errorf("%s: %d and %d, want 413", path, big.Code, streamed.Code)
-		}
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
+			rec := s.do(http.MethodPost, path, lateReader{}, "Content-Type", "application/x-www-form-urlencoded")
+
+			if rec.Code != http.StatusRequestTimeout {
+				t.Errorf("got %d %q", rec.Code, rec.Body)
+			}
+		})
 	}
 }
 

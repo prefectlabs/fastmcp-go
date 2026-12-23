@@ -379,6 +379,7 @@ is allowed with `fastmcp.AllowedHosts`, `fastmcp.AllowedOrigins` (both take
 routes such as a health check with `s.HandleFunc(path, fn)`; they need no
 bearer token, match exactly, and `fastmcp.PublicRoute()` lets other origins
 read them. `fastmcp.MaxRequestBodyBytes` limits bodies (4 MiB by default),
+`fastmcp.RequestBodyTimeout` how long one may take to arrive (30 seconds),
 `FASTMCP_MASK_ERROR_DETAILS=true` masks errors without code changes, and
 `fastmcp.WithServerCard` publishes a Server Card at `<endpoint>/server-card`.
 `s.Manifest(ctx)` returns the JSON that `fastmcp inspect --format fastmcp`

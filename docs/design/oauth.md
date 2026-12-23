@@ -70,7 +70,7 @@ with its own answer, in `departures` in `oauth/http_vectors_test.go`.
   `invalid_request` at the authorization and token endpoints before it is
   parsed, and `MatchesAllowedPattern` matches nothing to a URI or pattern
   that long. A client's document writes the patterns its redirect URIs are
-  matched against, and anyone can send a redirect URI up to the 4 MiB body
+  matched against, and anyone can send a redirect URI up to the 64 KiB body
   limit, so without the caps one request could cost seconds of CPU
   (`TestEndpointsRefuseAnOverlongRedirectURI`). Python's `fnmatch` becomes
   a regular expression; the port places each run of characters between
@@ -318,8 +318,11 @@ with its own answer, in `departures` in `oauth/http_vectors_test.go`.
 
 ## HTTP
 
-- Every endpoint refuses a body over 4 MiB with 413, from the declared
-  length or while reading. Python's FastMCP token route has no limit.
+- **Departs from Python:** every endpoint refuses a body over 64 KiB with
+  413, from the declared length or while reading, because each reads it
+  before it knows the caller. The MCP SDK's limit is 4 MiB, and Python
+  FastMCP's token route has none. A body that is not whole when the server's
+  read deadline passes gets 408.
 - A malformed multipart body gets Starlette's 400 and message.
 - The token, authorization redirect, and revocation responses have
   `Cache-Control: no-store`.

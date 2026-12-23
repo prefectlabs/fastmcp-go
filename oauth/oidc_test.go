@@ -796,6 +796,15 @@ func TestNewOIDCProxyUsesTheDiscoveredEndpoints(t *testing.T) {
 	}
 }
 
+// checkClientID checks that access tokens name the client ID, without
+// sending the provider an audience.
+func checkClientID(o *oauth.OIDCProxyOptions) {
+	o.NewTokenVerifier = func(_ *oauth.OIDCConfiguration, opts auth.JWTOptions) (oauth.TokenVerifier, error) {
+		opts.Audience = []string{o.Proxy.UpstreamClientID}
+		return auth.NewJWTVerifier(opts)
+	}
+}
+
 func TestOIDCProxyVerifiesTheProvidersTokens(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -811,6 +820,8 @@ func TestOIDCProxyVerifiesTheProvidersTokens(t *testing.T) {
 		{"access token for another audience", authtest.TokenOptions{Audience: "https://other.example.com"}, func(o *oauth.OIDCProxyOptions) {
 			o.Audience = "https://api.example.com"
 		}, "refused"},
+		{"access token for the client ID", authtest.TokenOptions{Audience: "upstream-client"}, checkClientID, "alice"},
+		{"access token for another client ID", authtest.TokenOptions{Audience: "other-client"}, checkClientID, "refused"},
 		{"access token with the required scope", authtest.TokenOptions{}, func(o *oauth.OIDCProxyOptions) {
 			o.RequiredScopes = []string{"read"}
 		}, "alice"},
@@ -862,6 +873,54 @@ func TestOIDCProxyWarnsWhenTheIDTokenIsMissing(t *testing.T) {
 	f.verify(tokens.AccessToken)
 	if !strings.Contains(logs.String(), "no id_token found in upstream token response") {
 		t.Errorf("logs = %s", logs.String())
+	}
+}
+
+// The warning names the options of the proxy, and says that one of them
+// changes what the provider is sent.
+func TestNewOIDCProxyWarnsWhenItChecksNoAudience(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		mutate func(*oauth.OIDCProxyOptions)
+		want   []string
+	}{
+		"no audience": {
+			func(*oauth.OIDCProxyOptions) {},
+			[]string{"level=WARN", "OIDCProxy has no Audience", "accepts access tokens the provider issued for any resource", "sends it to the provider", "NewTokenVerifier"},
+		},
+		"an audience":  {func(o *oauth.OIDCProxyOptions) { o.Audience = "https://api.example.com" }, nil},
+		"the ID token": {func(o *oauth.OIDCProxyOptions) { o.VerifyIDToken = true }, nil},
+		"a verifier with an audience": {func(o *oauth.OIDCProxyOptions) {
+			o.NewTokenVerifier = func(_ *oauth.OIDCConfiguration, opts auth.JWTOptions) (oauth.TokenVerifier, error) {
+				opts.Audience = []string{"upstream-client"}
+				return auth.NewJWTVerifier(opts)
+			}
+		}, nil},
+		"a verifier without one": {func(o *oauth.OIDCProxyOptions) {
+			o.NewTokenVerifier = func(_ *oauth.OIDCConfiguration, opts auth.JWTOptions) (oauth.TokenVerifier, error) {
+				return auth.NewJWTVerifier(opts)
+			}
+		}, []string{"level=WARN", "JWTVerifier has no Audience"}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var logs bytes.Buffer
+
+			newOIDCFixture(t, c.mutate, func(o *oauth.OIDCProxyOptions) {
+				o.Proxy.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+			})
+
+			got := logs.String()
+			for _, want := range c.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("logs lack %q: %s", want, got)
+				}
+			}
+			if strings.Count(got, "Audience, so") != min(len(c.want), 1) {
+				t.Errorf("logs = %s", got)
+			}
+		})
 	}
 }
 

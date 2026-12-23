@@ -450,7 +450,7 @@ func TestRegistrationKeepsNoKeysAndRefusesALargeBody(t *testing.T) {
 	var c Client
 	_ = json.Unmarshal(keys.Body.Bytes(), &c)
 	stored, _ := backend.GetClient(t.Context(), c.ClientID)
-	large := register(`{"redirect_uris": ["http://localhost:1/cb"], "client_name": "` + strings.Repeat("A", maxRegistrationSize) + `"}`)
+	large := register(`{"redirect_uris": ["http://localhost:1/cb"], "client_name": "` + strings.Repeat("A", maxBodySize) + `"}`)
 	if keys.Code != http.StatusCreated || strings.Contains(keys.Body.String(), "jwks") || stored == nil || stored.JWKS != nil || stored.JWKSURI != "" {
 		t.Errorf("registration with keys = %d %s; stored %+v", keys.Code, keys.Body.String(), stored)
 	}

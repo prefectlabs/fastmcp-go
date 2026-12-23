@@ -96,8 +96,17 @@ Chris decided (D-numbers are from the decisions record):
   must equal `Host` and Host is not checked; loopback Host checks apply on
   loopback binds, with allowlists, or with protection on.
 - Auth audience: Python's default (no `aud` check when unset), a warning once at
-  construction, the spec MUST documented.  Introspection `active` counts only
-  for JSON `true`; SSRF blocks `fec0::/10`; upstream 500 bodies do not leak.
+  construction, the spec MUST documented. `NewOIDCProxy` words the warning for
+  its own options, since its `Audience` is also sent upstream, as in Python.
+  Introspection `active` counts only for JSON `true`; SSRF blocks `fec0::/10`;
+  upstream 500 bodies do not leak.
+- Bearer check: the endpoint checks the token before the method, for every
+  method. Python's default mode does so for GET, HEAD, POST, and DELETE and
+  answers other methods with 405 first; its stateless mode answers GET and HEAD
+  with 405 first too.
+- Request bodies: the `oauth` routes read at most 64 KiB (Python 4 MiB, and no
+  limit at the token route), and a body must arrive within 30 seconds
+  (`RequestBodyTimeout`; Python has no limit), or gets 408.
 - Shared stdio proxy: an untagged log message is forwarded only while exactly
   one request is in progress on the connection, and dropped otherwise, and
   after a request that ended with no answer until a later one is answered.
