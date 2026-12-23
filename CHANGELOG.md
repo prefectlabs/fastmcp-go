@@ -58,6 +58,9 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
 - An error that `WithMaskErrorDetails` hides is logged at Info, not Error,
   when the caller had cancelled the request or hung up.
 
+- `file.Store.Cull` stops at the next file when its context ends, not at the
+  next collection.
+
 - The first request after a `ProxyCommand` program exits while idle starts
   the program again and succeeds, in place of failing.
 

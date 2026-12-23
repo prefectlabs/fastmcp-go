@@ -250,18 +250,18 @@ func (s *Store) Cull(ctx context.Context) error {
 		return fmt.Errorf("store/file: %w", err)
 	}
 	for _, dir := range dirs {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
 		// ReadDir fails on a file, and on a link that leaves the root.
 		files, _ := fs.ReadDir(fsys, dir.Name())
 		for _, f := range files {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if path.Ext(f.Name()) == ".json" {
 				s.cullFile(ctx, path.Join(dir.Name(), f.Name()))
 			}
 		}
 	}
-	return nil
+	return ctx.Err()
 }
 
 // cullFile removes name if it holds an expired entry and has not changed

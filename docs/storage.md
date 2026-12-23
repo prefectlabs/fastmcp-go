@@ -148,6 +148,9 @@ go func() {
 }()
 ```
 
+`Cull` returns the context's error as soon as the context ends, and the files
+it has not reached stay for the next run.
+
 A collection name must not be empty or start with `S_` or `H_`, which
 Python reserves for names it has sanitized.
 

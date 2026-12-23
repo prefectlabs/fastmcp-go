@@ -312,6 +312,38 @@ func filesAndEmptyDirs(t *testing.T, dir string) []string {
 	return paths
 }
 
+// endsAfter is a context that ends once Err has been asked n times.
+type endsAfter struct {
+	context.Context
+	n int
+}
+
+func (c *endsAfter) Err() error {
+	c.n--
+	if c.n < 0 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestCullStopsBetweenTheFilesOfACollection(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	s := openAt(t, dir)
+	for _, key := range []string{"a", "b", "c", "d"} {
+		if err := s.Put(t.Context(), "c", key, json.RawMessage(`{}`), time.Nanosecond); err != nil {
+			t.Fatal(err)
+		}
+	}
+	time.Sleep(time.Millisecond)
+
+	err := s.Cull(&endsAfter{Context: t.Context(), n: 3})
+
+	if left := len(files(t, os.DirFS(dir))); !errors.Is(err, context.Canceled) || left == 0 || left == 4 {
+		t.Errorf("got %v, with %d of 4 files left", err, left)
+	}
+}
+
 func TestCullStopsWhenTheContextEnds(t *testing.T) {
 	t.Parallel()
 	s := open(t)
