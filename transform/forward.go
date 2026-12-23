@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -101,9 +102,19 @@ func asToolResult(res mcp.Result, err error) (*fastmcp.ToolResult, error) {
 
 // call returns the handler of the changed tool: it validates the
 // arguments against the changed schema and fills in their defaults, then
-// runs fn, or forwards them when fn is nil.
+// runs fn, or forwards them when fn is nil. A proxied tool's arguments are
+// forwarded as they came, with only the config's own defaults, unless the
+// config gives one a type: the backend decides what it accepts.
 func (sh *shapedTool) call(fn func(context.Context, map[string]any, Forward) (*fastmcp.ToolResult, error), parent fastmcp.Tool) fastmcp.ToolCallHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (mcp.Result, error) {
+		f := Forward{shaped: sh, parent: parent.Call, req: req}
+		if fn == nil && !sh.retyped && parent.Proxied(ctx) {
+			args, err := sh.withDefaults(req.Params.Arguments)
+			if err != nil {
+				return nil, err
+			}
+			return f.forward(ctx, args)
+		}
 		applied, err := sh.input.Apply(req.Params.Arguments)
 		if err != nil {
 			return nil, fastmcp.Errorf("invalid arguments: %w", err)
@@ -115,7 +126,6 @@ func (sh *shapedTool) call(fn func(context.Context, map[string]any, Forward) (*f
 		var args map[string]any
 		// Apply returns the arguments as one JSON object, which decodes.
 		_ = dec.Decode(&args)
-		f := Forward{shaped: sh, parent: parent.Call, req: req}
 		if fn == nil {
 			return f.forward(ctx, args)
 		}
@@ -128,4 +138,18 @@ func (sh *shapedTool) call(fn func(context.Context, map[string]any, Forward) (*f
 		}
 		return res, nil
 	}
+}
+
+// withDefaults returns the arguments in raw as they were written, and the
+// config's defaults for those it leaves out.
+func (sh *shapedTool) withDefaults(raw json.RawMessage) (map[string]any, error) {
+	var given map[string]json.RawMessage
+	if len(raw) > 0 && json.Unmarshal(raw, &given) != nil {
+		return nil, fastmcp.Errorf("invalid arguments: they are not a JSON object")
+	}
+	args := maps.Clone(sh.defaults)
+	for name, value := range given {
+		args[name] = value
+	}
+	return args, nil
 }

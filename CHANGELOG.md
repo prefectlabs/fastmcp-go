@@ -38,6 +38,12 @@ The first release, 0.1.0. It serves and speaks MCP protocol version
   request is sent once more, to a new start of the program, in place of
   failing. One that the program may have read is still never sent again.
 
+- A proxied tool's arguments reach the backend as the client sent them, in
+  place of being checked against the tool's schema, which refused calls that
+  the backend accepts. Under `transform.Tools` they are checked only when the
+  config gives an argument a type or has an `Fn`. `Tool.Proxied` tells a
+  transform of your own that a tool is a proxied one.
+
 - The first request after a `ProxyCommand` program exits while idle starts
   the program again and succeeds, in place of failing.
 

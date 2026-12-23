@@ -95,6 +95,11 @@ func (s *Server) walkTool(ctx context.Context, session *mcp.ServerSession, extra
 	if !served {
 		return false
 	}
+	return s.walkOwnTool(ctx, session, extra, name, path)
+}
+
+// walkOwnTool walks s's tool name below s's transforms.
+func (s *Server) walkOwnTool(ctx context.Context, session *mcp.ServerSession, extra *mcp.RequestExtra, name string, path *toolPath) bool {
 	twin, _, refused := s.screenTool(ctx, session, extra, name)
 	switch {
 	case refused:
@@ -111,6 +116,19 @@ func (s *Server) walkTool(ctx context.Context, session *mcp.ServerSession, extra
 		}
 	}
 	return false
+}
+
+// proxied reports whether p's tool name is one that a [ProxyProvider]
+// serves, through whatever p wraps.
+func proxied(ctx context.Context, p Provider, name string) bool {
+	var path toolPath
+	return follow(ctx, p, name, &path) && path.proxied()
+}
+
+// proxied reports whether a [ProxyProvider] is at the end of the path.
+func (p *toolPath) proxied() bool {
+	_, ok := p.provider.(*ProxyProvider)
+	return ok
 }
 
 // A ToolOwner is a [Provider] that serves another provider's tools, such

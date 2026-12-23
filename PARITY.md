@@ -116,6 +116,9 @@ Chris decided (D-numbers are from the decisions record):
   POSIX makes all or nothing. A write that succeeded, a failed longer one, any
   failed one on Windows, and an operation with one request already written are
   not sent again. The restart delay applies to the retry.
+- Proxied tools: arguments and results pass through unchecked, as in Python.
+  Python's transformed tool also fills the parent schema's defaults; Go adds
+  only the config's own under a proxied tool.
 - Secure defaults over Python (reported to Chris): OAuth server refuses
   `javascript:`, `data:`, `file:` redirect URIs; revocation accepts a missing
   `client_secret` for public clients; `VerifyToken` checks the resource; the

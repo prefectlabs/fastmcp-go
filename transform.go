@@ -84,7 +84,18 @@ type Tool struct {
 	// checks are the server's own auth checks of the tool, which apply
 	// to the tool as the transforms leave it too.
 	checks []AuthCheck
+	// proxied answers Proxied, and is nil for a tool that a transform
+	// serves of its own.
+	proxied func(context.Context) bool
 }
+
+// Proxied reports whether a [ProxyProvider] serves the tool, below any
+// transforms, namespaces, and mounted servers, in the call that ctx is of.
+// The server does not check a proxied tool's arguments against its schema,
+// because the backend may accept more than the schema says. A transform that
+// checks the arguments of the tools it changes can use Proxied to leave
+// those of a proxied one alone.
+func (t Tool) Proxied(ctx context.Context) bool { return t.proxied != nil && t.proxied(ctx) }
 
 // denied reports whether the tool's auth checks deny the request in ctx
 // the tool as its definition shows it.

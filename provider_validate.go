@@ -131,13 +131,18 @@ type toolLooker interface {
 
 // checkProviderCall holds a call of a provider's tool to what a local tool
 // gets before its handler runs: the Mcp-Param-* headers must mirror the
-// arguments, and the arguments must satisfy the input schema the provider
-// lists. A header mismatch is the protocol's HeaderMismatch error, and HTTP
-// status 400 where the endpoint reads it. Arguments the schema refuses are
-// a tool error with the validator's message, as for a local tool. The
-// arguments go to the provider as the client sent them: defaults are
-// checked but not filled in, which is the provider's own business.
-func (s *Server) checkProviderCall(ctx context.Context, req *mcp.CallToolRequest, tool *mcp.Tool) error {
+// arguments, and the arguments must satisfy the input schema that p, the
+// provider, lists. A header mismatch is the protocol's HeaderMismatch
+// error, and HTTP status 400 where the endpoint reads it. Arguments the
+// schema refuses are a tool error with the validator's message, as for a
+// local tool. The arguments go to the provider as the client sent them:
+// defaults are checked but not filled in, which is the provider's own
+// business.
+//
+// A proxied tool's arguments go through even when the schema refuses them,
+// since Python FastMCP's proxy does not check them: the backend may accept
+// what its schema does not say, as a Python one accepts "5" for an integer.
+func (s *Server) checkProviderCall(ctx context.Context, req *mcp.CallToolRequest, p Provider, tool *mcp.Tool) error {
 	if claimHeaderCheck(ctx) {
 		if err := checkParamHeaders(sentRequest(ctx, req), tool); err != nil {
 			return refuseWithStatus(ctx, http.StatusBadRequest, err)
@@ -145,14 +150,15 @@ func (s *Server) checkProviderCall(ctx context.Context, req *mcp.CallToolRequest
 	}
 	input, err := providerSchema(tool.InputSchema)
 	if err != nil {
-		// The provider validates the call itself, as a proxy's upstream
-		// server does, so a schema this server cannot resolve, such as one
-		// with a remote $ref, does not block it.
+		// The provider validates the call itself, so a schema this server
+		// cannot resolve, such as one with a remote $ref, does not block it.
 		s.logger().Warn("fastmcp: a provider's tool has an input schema the server cannot check; passing the call on unchecked",
 			"tool", tool.Name, "error", err)
 		return nil
 	}
-	if _, err := input.Apply(req.Params.Arguments); err != nil {
+	// Finding what serves the tool can take a lookup through mounted
+	// servers, so only arguments the schema refuses need it.
+	if _, err := input.Apply(req.Params.Arguments); err != nil && !proxied(ctx, p, req.Params.Name) {
 		b := binding{Method: "tools/call", Name: req.Params.Name}
 		return &failure{call: b, err: &Error{err: fmt.Errorf("invalid arguments: %w", err)}}
 	}

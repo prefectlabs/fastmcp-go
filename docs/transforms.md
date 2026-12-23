@@ -145,6 +145,14 @@ When a config cannot apply because it names an argument the tool
 does not have or hides a required argument with no default, the server
 hides that tool and logs the reason once.
 
+The server checks a call's arguments against the changed schema and fills in
+its defaults. A [proxied](proxy.md#arguments-and-results) tool's schema is
+its backend's to enforce, so there the server only maps the names, refuses an
+argument that is unknown or missing, and adds the values that the config
+itself gives. A config that gives an argument a `Type`, or has an `Fn`, has
+the arguments checked as for any other tool. A transform of your own can ask
+`Tool.Proxied` whether a tool is a proxied one.
+
 `ToolConfig.Fn` replaces the call. It gets the arguments the client sent,
 with defaults applied, and a `transform.Forward` that calls the original
 tool. `Forward.Call` takes the arguments by their new names and maps them

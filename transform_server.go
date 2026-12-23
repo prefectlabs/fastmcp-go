@@ -131,7 +131,10 @@ func (s *Server) withoutDenied(ctx context.Context, ts []Transform, base, listed
 func (s *Server) ownTools(session *mcp.ServerSession, extra *mcp.RequestExtra, call ToolCallHandler) GetToolFunc {
 	return func(ctx context.Context, name string) (Tool, bool) {
 		def, _ := s.ownTool(ctx, session, extra, name)
-		return Tool{Definition: def, Call: call, checks: s.ownChecks("tool", name)}, true
+		return Tool{Definition: def, Call: call, checks: s.ownChecks("tool", name), proxied: func(ctx context.Context) bool {
+			var path toolPath
+			return s.walkOwnTool(withToolLookups(ctx), session, extra, name, &path) && path.proxied()
+		}}, true
 	}
 }
 

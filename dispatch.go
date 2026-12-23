@@ -138,7 +138,7 @@ func (s *Server) callTool(next mcp.MethodHandler) ToolCallHandler {
 		case refused:
 			return nil, unknownComponent("tool", req.Params.Name)
 		case twin != nil:
-			if err := s.checkProviderCall(ctx, req, twinTool); err != nil {
+			if err := s.checkProviderCall(ctx, req, twin, twinTool); err != nil {
 				return nil, err
 			}
 			res, _, err := twin.CallTool(ctx, req)
@@ -153,7 +153,7 @@ func (s *Server) callTool(next mcp.MethodHandler) ToolCallHandler {
 		}
 		for i, p := range s.currentProviders() {
 			if tool, listed := s.providerTool(ctx, i, p, req.Params.Name); listed {
-				if checkErr := s.checkProviderCall(ctx, req, tool); checkErr != nil {
+				if checkErr := s.checkProviderCall(ctx, req, p, tool); checkErr != nil {
 					return nil, checkErr
 				}
 			}

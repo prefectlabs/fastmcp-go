@@ -45,7 +45,7 @@ func (p *transformedProvider) ListTools(ctx context.Context) ([]*mcp.Tool, error
 func (p *transformedProvider) tools() GetToolFunc {
 	return toolChain(p.transforms, func(ctx context.Context, name string) (Tool, bool) {
 		def, _ := listedTool(ctx, p.inner, name)
-		return Tool{Definition: def, Call: func(ctx context.Context, req *mcp.CallToolRequest) (mcp.Result, error) {
+		return Tool{Definition: def, proxied: func(ctx context.Context) bool { return proxied(ctx, p.inner, name) }, Call: func(ctx context.Context, req *mcp.CallToolRequest) (mcp.Result, error) {
 			res, served, err := p.inner.CallTool(withoutScope(ctx), req)
 			if !served {
 				return nil, &notServedError{name: req.Params.Name}

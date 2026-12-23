@@ -224,6 +224,10 @@ type shapedTool struct {
 	// hidden are the hidden arguments with a value of their own, by name
 	// in the tool.
 	hidden map[string]Arg
+	// defaults are the config's defaults for the other arguments, by their
+	// new names, and retyped is set when it gives one a type.
+	defaults map[string]any
+	retyped  bool
 }
 
 // shape applies cfg to parent, or returns why it cannot.
@@ -253,7 +257,7 @@ func shape(cfg ToolConfig, parent *mcp.Tool) (*shapedTool, error) {
 			strings.Join(unknown, ", "), parent.Name, strings.Join(slices.Sorted(maps.Keys(props)), ", "))
 	}
 
-	sh := &shapedTool{parentName: parent.Name, toParent: map[string]string{}, hidden: map[string]Arg{}}
+	sh := &shapedTool{parentName: parent.Name, toParent: map[string]string{}, hidden: map[string]Arg{}, defaults: map[string]any{}}
 	newProps := map[string]any{}
 	var order []string
 	for _, old := range propertyOrder(parent.InputSchema) {
@@ -275,6 +279,10 @@ func shape(cfg ToolConfig, parent *mcp.Tool) (*shapedTool, error) {
 		newProps[name] = prop
 		order = append(order, name)
 		sh.toParent[name] = old
+		if arg.Default != nil {
+			sh.defaults[name] = arg.Default
+		}
+		sh.retyped = sh.retyped || arg.Type != nil
 		if required {
 			sh.required = append(sh.required, name)
 		}

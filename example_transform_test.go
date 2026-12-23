@@ -315,6 +315,35 @@ func ExampleCalledInProcess() {
 	// called by a handler
 }
 
+// strictNames refuses a call with an argument that the tool's schema does
+// not name. It leaves a proxied tool to its backend.
+type strictNames struct{ fastmcp.BaseTransform }
+
+func (strictNames) GetTool(ctx context.Context, name string, next fastmcp.GetToolFunc) (fastmcp.Tool, bool) {
+	tool, ok := next(ctx, name)
+	if !ok || tool.Proxied(ctx) {
+		return tool, ok
+	}
+	call := tool.Call
+	tool.Call = func(ctx context.Context, req *mcp.CallToolRequest) (mcp.Result, error) {
+		if strings.Contains(string(req.Params.Arguments), `"nickname"`) {
+			return nil, fastmcp.Errorf("no such argument: nickname")
+		}
+		return call(ctx, req)
+	}
+	return tool, ok
+}
+
+func ExampleTool_Proxied() {
+	gateway := fastmcp.New("gateway")
+	gateway.AddProvider(fastmcp.NewProxyProvider(fastmcp.ProxyTransport(greeterServer().InMemory())))
+	gateway.AddTransform(strictNames{})
+	showToolsAndCall(gateway, "greet", map[string]any{"name": "Ada"})
+	// Output:
+	// greet
+	// Hello, Ada!
+}
+
 // unchanged exercises every BaseTransform method directly.
 var unchanged fastmcp.BaseTransform
 
